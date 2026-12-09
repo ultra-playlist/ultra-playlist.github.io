@@ -13,7 +13,8 @@
   html.psy body { text-shadow:0 0 8px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.95), 0 1px 2px #000; }
   @media (prefers-color-scheme: dark) { html.psy { --mute:#b8b8b8; --line:rgba(255,255,255,.14); } }
   @media (prefers-color-scheme: light) { html.psy body { text-shadow:0 0 8px rgba(255,255,255,.95), 0 0 3px rgba(255,255,255,.95), 0 1px 2px #fff; } }
-  #bg { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:-1; pointer-events:none; display:block; }
+  #bg { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:-1; pointer-events:none; display:block;
+    transform:translateZ(0); -webkit-backface-visibility:hidden; backface-visibility:hidden; }
   body { color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
   .page { display:flex; gap:64px; max-width:1760px; margin:0 auto; padding:56px 40px 120px; }
   aside { flex:0 0 240px; position:sticky; top:56px; align-self:flex-start; }
@@ -927,12 +928,25 @@ void main(){
     gl.uniform2f(uR, cv.width, cv.height);
     return true;
   };
-  const t0 = performance.now() - 40000 * Math.random();
-  const draw = now => { gl.uniform1f(uT, (now - t0) / 1000 * .35); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  // власний годинник: під час гортання він стоїть, тож після паузи рідина тече далі з того ж місця, без стрибка
+  let clock = 40000 * Math.random(), prev = 0;
+  const draw = now => {
+    if (prev) clock += Math.min(now - prev, 100);
+    prev = now;
+    gl.uniform1f(uT, clock / 1000 * .35); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  // поки сторінку гортають (і ще ~0.3 с після), фон не перемальовується — стоїть на місці й не блимає
+  let scrollT = -1e9, pend = false;
+  const busy = () => performance.now() - scrollT < 300;
+  const mark = () => { scrollT = performance.now(); };
+  addEventListener('scroll', mark, { passive: true });
+  addEventListener('touchmove', mark, { passive: true });
   let last = 0, raf = 0;
   let slow = 0, n = 0;
   const loop = now => {
     raf = requestAnimationFrame(loop);
+    if (busy()) { last = prev = 0; return; }
+    if (pend) { pend = false; if (size()) { last = now; draw(now); return; } }
     if (now - last < 33) return;
     // кадри стабільно запізнюються — значить, відеокарта не тягне: малюємо дрібніше
     if (SCALE > .5 && last) { n++; if (now - last > 60) slow++; if (n >= 60) { if (slow > 30) { SCALE = .5; size(); } n = slow = 0; } }
@@ -941,7 +955,8 @@ void main(){
   const start = () => { cancelAnimationFrame(raf); if (still.matches) draw(performance.now()); else raf = requestAnimationFrame(loop); };
   palette(); size(); start();
   // якщо розмір таки змінився — малюємо одразу, щоб не було порожнього кадру
-  addEventListener('resize', () => { if (size()) draw(performance.now()); });
+  // під час гортання розмір не чіпаємо (полотно просто трохи розтягнеться), оновлюємо після зупинки
+  addEventListener('resize', () => { if (busy() && !still.matches) pend = true; else if (size()) draw(performance.now()); });
   onMq(darkQ, () => { palette(); if (still.matches) draw(performance.now()); });
   onMq(still, start);
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); });
