@@ -13,7 +13,7 @@
   html.psy body { text-shadow:0 0 8px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.95), 0 1px 2px #000; }
   @media (prefers-color-scheme: dark) { html.psy { --mute:#b8b8b8; --line:rgba(255,255,255,.14); } }
   @media (prefers-color-scheme: light) { html.psy body { text-shadow:0 0 8px rgba(255,255,255,.95), 0 0 3px rgba(255,255,255,.95), 0 1px 2px #fff; } }
-  #bg { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:-1; pointer-events:none; display:block;
+  #bg { position:fixed; left:0; bottom:0; width:100vw; height:100vh; height:100lvh; z-index:-1; pointer-events:none; display:block;
     transform:translateZ(0); -webkit-backface-visibility:hidden; backface-visibility:hidden; }
   body { color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
   .page { display:flex; gap:64px; max-width:1760px; margin:0 auto; padding:56px 40px 120px; }
@@ -853,7 +853,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec2 R; uniform float T; uniform vec3 C0, C1; uniform float S, K, Dk;
+uniform vec2 R; uniform float T, Z, A; uniform vec3 C0, C1; uniform float S, K, Dk;
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);
   return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),u.x),u.y);}
@@ -864,7 +864,9 @@ float F(vec2 p){
   vec2 r=vec2(fbm(p+3.*q+vec2(1.7,9.2)+.07*T),fbm(p+3.*q+vec2(8.3,2.8)-.06*T));
   return fbm(p+3.*r);}
 void main(){
-  vec2 p=gl_FragCoord.xy/R.y*1.4;
+  // масштаб не залежить від висоти полотна, а відлік іде від закріпленого краю екрана —
+  // тож коли висота змінюється (адресний рядок), візерунок не зсувається
+  vec2 p=vec2(gl_FragCoord.x, A>.5 ? R.y-gl_FragCoord.y : gl_FragCoord.y)*Z;
   float e=.006, f=F(p), fx=F(p+vec2(e,0))-f, fy=F(p+vec2(0,e))-f;
   vec3 N=normalize(vec3(-fx,-fy,e*1.6));
   vec3 L=normalize(vec3(-.5,.6,.65));
@@ -884,7 +886,7 @@ void main(){
   }
   gl_FragColor=vec4(c,1.);}`;
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-  let uR, uT, uC0, uC1, uS, uK, uDk;
+  let uR, uT, uC0, uC1, uS, uK, uDk, uZ, uA;
   // програма шейдера; викликається ще раз, якщо телефон «забрав» відеоконтекст (згорнута вкладка тощо)
   const setup = () => {
     const pr = gl.createProgram();
@@ -899,7 +901,7 @@ void main(){
     gl.enableVertexAttribArray(a);
     gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     const U = k => gl.getUniformLocation(pr, k);
-    uR = U('R'); uT = U('T'); uC0 = U('C0'); uC1 = U('C1'); uS = U('S'); uK = U('K'); uDk = U('Dk');
+    uR = U('R'); uT = U('T'); uC0 = U('C0'); uC1 = U('C1'); uS = U('S'); uK = U('K'); uDk = U('Dk'); uZ = U('Z'); uA = U('A');
     return true;
   };
   if (!setup()) { cv.remove(); return; }
@@ -917,7 +919,12 @@ void main(){
     else { gl.uniform3f(uC0, .97, .97, .97); gl.uniform3f(uC1, .84, .84, .845); gl.uniform1f(uS, .05); }
   };
   // повна роздільність (у CSS-пікселях); якщо комп'ютер не встигає — автоматично падає до половини
-  let SCALE = 1;
+  let SCALE = 1, baseW = 0, baseH = 0;
+  // Фон прикріплено до того краю екрана, який не рухається, коли браузер ховає адресний рядок:
+  // в iPhone (Safari) рядок унизу — кріпимо до верху; в Android (Chrome) рядок угорі — кріпимо до низу.
+  // Інакше фіксований фон їздить разом із рядком під час гортання.
+  const TOP = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (TOP) { cv.style.top = '0'; cv.style.bottom = 'auto'; }
   // розмір беремо з самого полотна (100lvh — висота з прихованим адресним рядком), а не з innerHeight:
   // тоді під час гортання на телефоні полотно не перестворюється і не блимає
   const size = () => {
@@ -926,6 +933,10 @@ void main(){
     cv.width = w; cv.height = h;
     gl.viewport(0, 0, cv.width, cv.height);
     gl.uniform2f(uR, cv.width, cv.height);
+    // базова висота для масштабу береться лише коли змінилась ширина (поворот, інше вікно), не під час гортання
+    if (cv.clientWidth !== baseW || !baseH) { baseW = cv.clientWidth; baseH = cv.clientHeight; }
+    gl.uniform1f(uZ, 1.4 / (baseH * SCALE));
+    gl.uniform1f(uA, TOP ? 1 : 0);
     return true;
   };
   // власний годинник: під час гортання він стоїть, тож після паузи рідина тече далі з того ж місця, без стрибка
@@ -935,18 +946,10 @@ void main(){
     prev = now;
     gl.uniform1f(uT, clock / 1000 * .35); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  // поки сторінку гортають (і ще ~0.3 с після), фон не перемальовується — стоїть на місці й не блимає
-  let scrollT = -1e9, pend = false;
-  const busy = () => performance.now() - scrollT < 300;
-  const mark = () => { scrollT = performance.now(); };
-  addEventListener('scroll', mark, { passive: true });
-  addEventListener('touchmove', mark, { passive: true });
   let last = 0, raf = 0;
   let slow = 0, n = 0;
   const loop = now => {
     raf = requestAnimationFrame(loop);
-    if (busy()) { last = prev = 0; return; }
-    if (pend) { pend = false; if (size()) { last = now; draw(now); return; } }
     if (now - last < 33) return;
     // кадри стабільно запізнюються — значить, відеокарта не тягне: малюємо дрібніше
     if (SCALE > .5 && last) { n++; if (now - last > 60) slow++; if (n >= 60) { if (slow > 30) { SCALE = .5; size(); } n = slow = 0; } }
@@ -955,8 +958,8 @@ void main(){
   const start = () => { cancelAnimationFrame(raf); if (still.matches) draw(performance.now()); else raf = requestAnimationFrame(loop); };
   palette(); size(); start();
   // якщо розмір таки змінився — малюємо одразу, щоб не було порожнього кадру
-  // під час гортання розмір не чіпаємо (полотно просто трохи розтягнеться), оновлюємо після зупинки
-  addEventListener('resize', () => { if (busy() && !still.matches) pend = true; else if (size()) draw(performance.now()); });
+  // якщо розмір таки змінився — малюємо одразу, щоб не було порожнього кадру
+  addEventListener('resize', () => { if (size()) draw(performance.now()); });
   onMq(darkQ, () => { palette(); if (still.matches) draw(performance.now()); });
   onMq(still, start);
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); });
