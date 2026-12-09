@@ -13,7 +13,7 @@
   html.psy body { text-shadow:0 0 8px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.95), 0 1px 2px #000; }
   @media (prefers-color-scheme: dark) { html.psy { --mute:#b8b8b8; --line:rgba(255,255,255,.14); } }
   @media (prefers-color-scheme: light) { html.psy body { text-shadow:0 0 8px rgba(255,255,255,.95), 0 0 3px rgba(255,255,255,.95), 0 1px 2px #fff; } }
-  #bg { position:fixed; inset:0; width:100vw; height:100vh; z-index:-1; pointer-events:none; display:block; }
+  #bg { position:fixed; left:0; top:0; width:100vw; height:100vh; height:100lvh; z-index:-1; pointer-events:none; display:block; }
   body { color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
   .page { display:flex; gap:64px; max-width:1760px; margin:0 auto; padding:56px 40px 120px; }
   aside { flex:0 0 240px; position:sticky; top:56px; align-self:flex-start; }
@@ -806,8 +806,12 @@ function splitUnits(s, units, n) {
   for (let k = 0; k < n; k++)
     for (const u of units.slice(bounds[k], bounds[k + 1])) parts[k].append(...u);
 }
-let rz = 0;
+let rz = 0, lastW = innerWidth;
 addEventListener('resize', () => {
+  // на телефоні під час гортання ховається/з'являється адресний рядок — змінюється лише висота;
+  // розкладку перебудовуємо тільки коли змінилась ширина
+  if (innerWidth === lastW) return;
+  lastW = innerWidth;
   layout();
   // ширина стовпців змінилась — коментарі переносяться інакше, тож стовпці треба перерівняти
   clearTimeout(rz);
@@ -913,11 +917,15 @@ void main(){
   };
   // повна роздільність (у CSS-пікселях); якщо комп'ютер не встигає — автоматично падає до половини
   let SCALE = 1;
+  // розмір беремо з самого полотна (100lvh — висота з прихованим адресним рядком), а не з innerHeight:
+  // тоді під час гортання на телефоні полотно не перестворюється і не блимає
   const size = () => {
-    cv.width = Math.max(1, Math.round(innerWidth * SCALE));
-    cv.height = Math.max(1, Math.round(innerHeight * SCALE));
+    const w = Math.max(1, Math.round(cv.clientWidth * SCALE)), h = Math.max(1, Math.round(cv.clientHeight * SCALE));
+    if (w === cv.width && h === cv.height) return false;
+    cv.width = w; cv.height = h;
     gl.viewport(0, 0, cv.width, cv.height);
     gl.uniform2f(uR, cv.width, cv.height);
+    return true;
   };
   const t0 = performance.now() - 40000 * Math.random();
   const draw = now => { gl.uniform1f(uT, (now - t0) / 1000 * .35); gl.drawArrays(gl.TRIANGLES, 0, 3); };
@@ -932,11 +940,12 @@ void main(){
   };
   const start = () => { cancelAnimationFrame(raf); if (still.matches) draw(performance.now()); else raf = requestAnimationFrame(loop); };
   palette(); size(); start();
-  addEventListener('resize', () => { size(); if (still.matches) draw(performance.now()); });
+  // якщо розмір таки змінився — малюємо одразу, щоб не було порожнього кадру
+  addEventListener('resize', () => { if (size()) draw(performance.now()); });
   onMq(darkQ, () => { palette(); if (still.matches) draw(performance.now()); });
   onMq(still, start);
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); });
-  cv.addEventListener('webglcontextrestored', () => { if (setup()) { palette(); size(); start(); } });
+  cv.addEventListener('webglcontextrestored', () => { if (setup()) { cv.width = 0; palette(); size(); start(); } });
   window.applyBg = () => { palette(); if (still.matches) draw(performance.now()); };
 })();
 </script>
