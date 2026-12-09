@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>УЛЬТРА ПЛЕЙЛИСТ</title>
+<style>
+  :root { --fg:#111; --mute:#8a8a8a; --line:#ececec; --bg:#fff; --heart:#7a1428; --fire:#e0701b; --new:#12d23f; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8e8e8; --mute:#777; --line:#262626; --bg:#0d0d0d; --heart:#b0354a; --fire:#f5862e; --new:#2bf05a; } }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { background:var(--bg); }
+  /* фон: процедурна анімація рідини (WebGL), під усім вмістом */
+  html.psy body { text-shadow:0 0 8px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.95), 0 1px 2px #000; }
+  @media (prefers-color-scheme: dark) { html.psy { --mute:#b8b8b8; --line:rgba(255,255,255,.14); } }
+  @media (prefers-color-scheme: light) { html.psy body { text-shadow:0 0 8px rgba(255,255,255,.95), 0 0 3px rgba(255,255,255,.95), 0 1px 2px #fff; } }
+  #bg { position:fixed; inset:0; width:100vw; height:100vh; z-index:-1; pointer-events:none; display:block; }
+  body { color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+  .page { display:flex; gap:64px; max-width:1760px; margin:0 auto; padding:56px 40px 120px; }
+  aside { flex:0 0 240px; position:sticky; top:56px; align-self:flex-start; }
+  main { flex:1; min-width:0; }
+  h1 { font-size:15px; font-weight:600; }
+  aside .pic { display:block; width:100%; height:auto; border-radius:4px; margin-bottom:18px; }
+  aside .pic[hidden] { display:none; }
+  .pictools { display:flex; gap:14px; margin:-10px 0 18px; }
+  .pictools:empty { display:none; }
+  .intro { color:var(--mute); font-size:13px; margin:8px 0 32px; }
+  .count { color:var(--mute); font-size:13px; margin-top:2px; }
+  .bar { display:flex; flex-direction:column; align-items:flex-start; gap:28px; }
+  input, textarea, select { font:inherit; color:var(--fg); background:none; border:0; outline:none; }
+  #q { width:100%; border-bottom:1px solid var(--line); padding:6px 0; }
+  #q:focus { border-color:var(--mute); }
+  ::placeholder { color:var(--mute); opacity:.7; }
+  .legend { display:flex; flex-direction:column; gap:6px; color:var(--mute); font-size:13px; }
+  .legend span { display:flex; align-items:center; gap:8px; }
+  .tools { display:flex; flex-direction:column; align-items:flex-start; gap:8px; font-size:13px; color:var(--mute); }
+  button { font:inherit; color:var(--mute); background:none; border:0; cursor:pointer; padding:0; }
+  button:hover { color:var(--fg); }
+  #list { display:flex; gap:48px; align-items:flex-start; }
+  .grid { flex:1; min-width:0; display:grid; grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); column-gap:48px; align-items:start; }
+  .col.side { flex:0 0 250px; min-width:0; border-left:1px solid var(--line); padding-left:40px; margin-left:-8px; }
+  main > .addsec { margin-top:-24px; }
+  @media (max-width:899px) {
+    .page { flex-direction:column; gap:48px; padding-top:40px; }
+    aside { position:static; flex:none; width:100%; max-height:none; overflow:visible; }
+    .intro { max-width:620px; }
+  }
+  section { margin-bottom:56px; }
+  /* у перегляді кожен розділ займає всю ширину, а його рядки порівну діляться на стовпці */
+  section.split { grid-column:1 / -1; }
+  section.split h2 { justify-content:flex-start; gap:14px; }
+  section.split .snote { max-width:640px; }
+  .cols { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); column-gap:48px; align-items:start; }
+  .part { min-width:0; }
+  /* ---------- плеєр: вбудований у бічне меню, яке й так тримається на екрані ---------- */
+  /* поки грає — плеєр стоїть на місці фото; закрили — фото повертається */
+  #player { margin-bottom:18px; }
+  .legend { display:none !important; }   /* без пояснення позначок у цій версії */
+  /* насичені, яскраві сердечка й вогники — просто колір, без світіння */
+  :root { --heart:#e0103a; --fire:#ff6a00; }
+  @media (prefers-color-scheme: dark) { :root { --heart:#ff2d55; --fire:#ff8c00; } }
+  #player.idle, aside.pl-on .pic, aside.pl-on .pl-idle { display:none; }
+  .pl-idle { font-size:12px; line-height:1.5; color:var(--mute); display:flex; gap:8px; align-items:center; margin-top:18px; }
+  .pl-idle svg { width:10px; height:10px; fill:currentColor; flex:none; }
+  #player h2 { margin-bottom:8px; }
+  .pl-n { font-size:14px; font-weight:600; line-height:1.35; margin-bottom:10px; overflow-wrap:anywhere; }
+  .pl-v { width:100%; height:200px; border-radius:4px; overflow:hidden; background:#000; }
+  .pl-v iframe { width:100%; height:100%; border:0; display:block; }
+  .pl-ctl { display:flex; align-items:center; gap:2px; margin:8px 0 0 -7px; }
+  .pl-ctl .sp { flex:1; }
+  .pl-b { flex:none; width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; border-radius:5px; color:var(--mute); }
+  .pl-b:hover { color:var(--fg); background:rgba(127,127,127,.18); }
+  .pl-b svg { width:13px; height:13px; fill:currentColor; display:block; }
+  .pl-b.close svg { width:10px; height:10px; }
+  a.pl-b { text-decoration:none; font-size:14px; }
+  .pl-msg { font-size:12px; line-height:1.45; margin-top:8px; color:#ff5ca8; }
+  @media (prefers-color-scheme: light) { .pl-msg { color:#b0006a; } }
+  .pl-msg[hidden] { display:none; }
+  .row.playing .n { color:var(--new); font-weight:600; }
+  .pl-hint { font-size:12px; line-height:1.5; color:var(--mute); margin-top:14px; }
+  /* вузький екран: меню вже не тримається збоку, тож плеєр — панель унизу екрана */
+  @media (max-width:899px) {
+    #player { position:fixed; left:8px; right:8px; bottom:8px; z-index:20; margin:0; max-width:380px; margin-left:auto;
+      padding:10px 12px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); box-shadow:0 10px 40px rgba(0,0,0,.45); text-shadow:none; }
+    #player h2 { display:none; }
+    aside.pl-on .pic { display:block; }
+    body.pl-open main { padding-bottom:300px; }
+  }
+
+  /* заголовок і текст під ним — редагуються прямо на місці в режимі редагування */
+  aside .intro { white-space:pre-line; }
+  aside [contenteditable] { outline:1px dashed var(--mute); outline-offset:4px; border-radius:2px; cursor:text; }
+  aside [contenteditable]:focus { outline:1px solid var(--fg); }
+  aside h1[contenteditable]:empty::before { content:'заголовок'; color:var(--mute); font-weight:400; }
+  aside .intro[contenteditable]:empty::before { content:'текст під заголовком'; }
+
+  section.tiers .part > h2 { justify-content:space-between; }
+  section.tiers .part > h3:first-of-type { margin-top:0; }
+  section.tiers .th { display:inline-flex; align-items:center; gap:7px; }
+  section.tiers .th .mk { margin-top:0; }
+  @media (max-width: 999px) { section.tiers .part { margin-bottom:32px; } }
+  h2 { font-size:12px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin-bottom:12px; display:flex; justify-content:space-between; gap:12px; }
+  h3 { font-size:13px; font-weight:500; color:var(--mute); margin:16px 0 4px; }
+  .row { display:flex; align-items:baseline; gap:10px; padding:5px 0; color:inherit; text-decoration:none; }
+  .row .d { color:var(--mute); font-size:13px; }
+  .plain .row { flex-wrap:wrap; row-gap:0; }
+  .plain .row .d { order:3; flex-basis:100%; }
+  .row .x { margin-left:auto; color:var(--mute); font-size:13px; opacity:0; transition:opacity .15s; padding-left:12px; }
+  .row:hover .x, .row:focus-visible .x { opacity:1; }
+  .row:hover .n, .row:focus-visible .n { text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
+  .row:focus-visible { outline:none; }
+  /* позначки рівня: ♥ favorite, оранжевий вогник very good, сіра крапка good */
+  /* слот для позначки зліва: однакова ширина, щоб назви стояли рівно, і в good він порожній */
+  .mk { flex:none; align-self:center; display:inline-flex; align-items:center; justify-content:center; width:8px; height:8px; }
+  .row .mk { margin-right:-2px; }
+  /* якщо назва переноситься, позначки стоять навпроти першого рядка, а не посередині */
+  .row .mk { align-self:flex-start; margin-top:calc((1lh - 8px) / 2); }
+  .row .nw { align-self:flex-start; margin-top:calc((1lh - 3px) / 2); }
+  .mk.f svg { width:8px; height:8px; fill:var(--heart); display:block; }
+  .mk.v svg { width:8px; height:8px; fill:var(--fire); display:block; }
+  .mk.g::before { content:''; width:4px; height:4px; border-radius:50%; background:var(--mute); display:block; }
+  /* new — окрема позначка справа від назви, незалежна від рівня */
+  .nw { flex:none; align-self:center; width:3px; height:3px; border-radius:50%; background:var(--new); display:inline-block; margin-left:-4px; }
+  .legend .nw { margin:0; }
+  .nwb { width:18px; height:18px; flex:none; display:inline-flex; align-items:center; justify-content:center; }
+  .nwb::before { content:''; width:3px; height:3px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--mute); opacity:.5; }
+  .nwb:hover::before { opacity:1; }
+  .nwb.on::before { background:var(--new); box-shadow:none; opacity:1; }
+  .note { color:var(--mute); font-size:13px; padding:2px 0 10px 16px; }
+  .plain .note, .snote { padding-left:0; }
+  .note a { color:inherit; text-underline-offset:2px; }
+  .hide { display:none !important; }
+
+  /* edit mode */
+  /* у редакторі кожен розділ теж на всю ширину і ділиться на стовпці (CSS-колонки, щоб рядки лишались
+     прямими нащадками розділу для перетягування); підзаголовок починає новий поділ */
+  section.ed { grid-column:1 / -1; column-count:var(--cols, 3); column-gap:48px; }
+  section.ed > .sh, section.ed > .item.sub, section.ed > .item.hd, section.ed > .adds { column-span:all; }
+  section.ed > .item { break-inside:avoid; }
+  .snote-ed textarea { border-bottom:1px dashed var(--line); padding:4px 0; }
+  .snote-ed textarea::placeholder { opacity:1; }
+  .ed .sh { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+  .ed .sh input { flex:1; min-width:0; font-size:12px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); }
+  .ed .sh button { font-size:13px; }
+  .item { padding:6px 0; border-bottom:1px solid var(--line); }
+  .item .top { display:flex; align-items:center; gap:10px; }
+  .item .top .n { flex:1; min-width:0; }
+  .item .top .h { flex:1; min-width:0; font-size:13px; font-weight:500; color:var(--mute); }
+  .item .sub { padding-left:17px; display:flex; flex-direction:column; }
+  .item .sub input, .item .sub textarea, .item.sub textarea { font-size:13px; color:var(--mute); width:100%; }
+  textarea { resize:none; overflow:hidden; display:block; line-height:1.45; field-sizing:content; }
+  .ed input:focus, .ed textarea:focus { color:var(--fg); }
+  .tier { width:18px; height:18px; flex:none; display:inline-flex; align-items:center; justify-content:center; }
+  select { font-size:12px; color:var(--mute); max-width:92px; cursor:pointer; }
+  select option { color:#111; }
+  .del { font-size:15px; line-height:1; }
+  .grip { cursor:grab; color:var(--mute); opacity:.45; font-size:13px; line-height:1; user-select:none; margin-left:-2px; touch-action:none; padding:4px 0; }
+  .dragging-now, .dragging-now * { cursor:grabbing !important; user-select:none; }
+  .ghost { position:fixed; left:0; top:0; pointer-events:none; z-index:10; font-size:13px; background:var(--bg); color:var(--fg); padding:2px 8px; border:1px solid var(--line); border-radius:4px; white-space:nowrap; }
+  .item:hover .grip { opacity:1; }
+  .item.dragging { opacity:.3; }
+  .drop-before { box-shadow:0 -2px 0 var(--fg); }
+  .drop-after { box-shadow:0 2px 0 var(--fg); }
+  .adds { display:flex; gap:18px; font-size:13px; margin-top:10px; }
+  .moved { font-size:13px; color:var(--mute); padding:8px 0; border-bottom:1px solid var(--line); transition:opacity .5s; }
+  .addsec { font-size:13px; }
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="page">
+<aside>
+  <div id="player" class="idle">
+    <div class="pl-body">
+      <h2><span>зараз грає</span></h2>
+      <div class="pl-n"></div>
+      <div class="pl-v"><div id="yt"></div></div>
+      <div class="pl-ctl">
+        <button class="pl-b" data-a="prev" title="попередній"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button class="pl-b" data-a="toggle" title="пауза / грати"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+        <button class="pl-b" data-a="next" title="наступний"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+        <span class="sp"></span>
+        <a class="pl-b pl-yt" target="_blank" rel="noopener" title="відкрити на YouTube">↗</a>
+        <button class="pl-b close" data-a="close" title="закрити плеєр"><svg viewBox="0 0 24 24"><path d="M5.6 4.2 12 10.6l6.4-6.4 1.4 1.4-6.4 6.4 6.4 6.4-1.4 1.4-6.4-6.4-6.4 6.4-1.4-1.4 6.4-6.4-6.4-6.4z"/></svg></button>
+      </div>
+      <p class="pl-msg" hidden></p>
+    </div>
+  </div>
+  <img class="pic" id="pic" src="data:image/webp;base64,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" alt="">
+  <div class="pictools" id="pictools"></div>
+  <h1>УЛЬТРА ПЛЕЙЛИСТ</h1>
+  <p class="count" id="count"></p>
+  <p class="intro">Це списки виконавців які мені прям подобаються або мають шось особливе на мою думку. Надіюсь знайдете щось для себе, гуд лак.</p>
+  <div class="bar">
+    <input id="q" type="search" placeholder="пошук" autocomplete="off">
+    <div class="legend">
+      <span><i class="mk f"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></i>favorite</span>
+      <span><i class="mk v"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.6 1c.5 3.6-1.6 5.6-3.6 7.9C7.3 10.8 5.5 12.9 5.5 16a6.5 6.5 0 0 0 13 0c0-2.9-1.4-5.1-3-6.6.1 1.7-.6 3-1.8 3.6.6-4.3-.7-8.9-1.1-12z"/></svg></i>very good</span>
+      <span><i class="mk g"></i>good</span>
+      <span><i class="mk"><i class="nw"></i></i>new</span>
+    </div>
+    <div class="tools" id="tools"></div>
+  </div>
+</aside>
+<main>
+  <div id="list"></div>
+</main>
+</div>
+<script type="application/json" id="data">{"rev": 1796810198144, "sections": [{"t": "Дум, стоунер, сладж", "i": [{"n": "SOOM", "u": "https://youtu.be/wqoqR6qNwqs?si=k7eQXx8TmQadcoOD", "t": "f", "note": "Тут на посиланні один трек яким я познайомився з гуртом, але ще мега рекомендую [Джєбарс](https://www.youtube.com/watch?v=SOBFzUpZ4KE&list=OLAK5uy_nbShbH3ArMMNvI4wEflQgs0FSkEUvwLoM) і [Ніч на полонині](https://www.youtube.com/watch?v=fnkIeI_N6A4&list=OLAK5uy_lGcZ0P5r1_Gv3cc6N3OIgRNEDm_wvZH7Y)."}, {"n": "Electric Wizard", "u": "https://www.youtube.com/watch?v=Ofd14Iz2dYU&list=PLR4Mc5WNWFxRIPGHeFs9Y6I6C86gsW3Bi&index=5", "t": "f"}, {"n": "OM", "u": "https://www.youtube.com/watch?v=50QMiteeEP0", "t": "f", "new": true}, {"n": "Crowbar", "u": "https://www.youtube.com/watch?v=U9uxSdTwDTE&list=OLAK5uy_mphDIk3ERKNETxfMy3irLMrZf3alodR7o", "t": "v"}, {"n": "Castle Rat", "u": "https://www.youtube.com/watch?v=owvMxYbNJPM", "t": "v", "new": true}, {"n": "Sleep", "u": "https://www.youtube.com/watch?v=hIw7oeZKpZc", "t": "v", "new": true}, {"n": "Daevar", "u": "https://www.youtube.com/watch?v=KsYtA2thrgA", "t": "v", "new": true}, {"n": "Acid Mammoth", "u": "https://youtu.be/4GwYrQeQpJk?si=zti-7A9SrSctp9sz", "t": "g"}, {"n": "Pentagram", "u": "https://www.youtube.com/watch?v=1En8nhifu7c&list=PLQ6FLy1TRGyDV4J1fOpEI1cRIwyPfQceW&index=6", "t": "g"}, {"n": "Stoned Jesus", "u": "https://youtu.be/iW1jxJ6ISks?si=XhLWCY-gW0fClci8", "t": "g"}, {"n": "Sons of Nibiru", "u": "https://youtu.be/kdQorBgpDek?si=cZYEWE1zXc2zkyDS", "t": "g"}, {"n": "MARS RED SKY", "u": "https://www.youtube.com/watch?v=zOAfa3zE94U&list=PLWlFM6y30qW9Pe8D6cdQWPjI9xlmO62CO&index=1", "t": "g"}, {"n": "Foot", "u": "https://www.youtube.com/watch?v=JmBKcmiLZwM&list=OLAK5uy_m_fGo-UroTqhO3ptvCyKy9M9DtPemWnC0&index=2", "t": "g"}, {"n": "Tortuga", "u": "https://youtu.be/w-DPEQZ4yRc?si=VtqhVtnsx-AENmfM", "t": "g"}, {"n": "Villagers of Ioannina City", "u": "https://youtu.be/SrVmSJ5CHc4?si=iDPT0Wg_vlqQWy21", "t": "g"}, {"n": "Acid King", "u": "https://www.youtube.com/watch?v=74FcC-bIc58", "t": "g", "new": true}, {"n": "Windhand", "u": "https://www.youtube.com/watch?v=CJfIAmqQdYI", "t": "g", "new": true}, {"n": "YOB", "u": "https://www.youtube.com/watch?v=E8C0B8FSS6o", "t": "g", "new": true}], "note": "улюблений жанр"}, {"t": "ПСИХОДЕЛІКА", "i": [{"n": "King Gizzard & the Lizard Wizard", "u": "https://www.youtube.com/watch?v=s1ZkghDSzkE&list=PLMzepslwWUzr6UgBuRPyM4s-fVo-QMUuO&index=1", "t": "f", "note": "Складно обрати, що саме для прикладу включити, у них 27 альбомів + є гайди в інтернеті в якій черговості їх слухати. Мені ще прям подобається цей [альбом](https://www.youtube.com/watch?v=U0AcBryPUxY&list=OLAK5uy_l2T3pMQk8o2vwT1ekRgrbzUkWEPfY8Iao)."}, {"n": "Earth Tongue", "u": "https://www.youtube.com/watch?v=XYK0bGelMis", "t": "f", "new": true}, {"n": "Heavenphetamine", "u": "https://youtu.be/XGwDSBdc4to?si=qML1fVvnRfN0cmaQ", "t": "v"}, {"n": "Angine de Poitrine", "u": "https://www.youtube.com/watch?v=ZYNRaq_4OcU", "t": "v", "new": true}]}, {"t": "Прогресів", "i": [{"n": "King Crimson", "u": "https://www.youtube.com/watch?v=7OvW8Z7kiws&list=PLXhfRoiJBIiuXOUv_7EJ1i7UKj0aGfy0U&index=4", "t": "f"}, {"n": "TOOL", "u": "https://www.youtube.com/watch?v=3BXyEUOuNds&list=PLBzBwYhHpqLI2g1rpfVfnVFjScpZdDzLR", "t": "f"}, {"n": "Mastodon", "u": "https://www.youtube.com/watch?v=fnwZca8z9II&list=PLymNFxwBo3tj2qM8IsxiH3tbGEM-Twzo4&index=1", "t": "f"}, {"n": "Nevermore", "u": "https://www.youtube.com/watch?v=cWVeR-NRxFc&list=PLkROH3Eqs0T9rJwJwT7ZXLYdQPwtvhAey&index=1", "t": "f"}, {"n": "Meshuggah", "u": "https://www.youtube.com/watch?v=ESgBunzLJyI&list=PLHtnZXLCPyREmyB28wHiiJE1uFgLA__MA", "t": "v"}, {"n": "Gojira", "u": "https://www.youtube.com/watch?v=iVvXB-Vwnco&list=OLAK5uy_mO7vgn-qpAXFI3QfETxHMetOvJgS5tAuE&index=2", "t": "v"}, {"n": "Demetori", "u": "https://www.youtube.com/watch?v=eVXvMj_sBCQ&list=PLbFucDIsYG_vYaUhElE4Xjy5I_yo8ZhR6&index=9", "t": "v"}, {"n": "Caravan", "u": "https://youtu.be/wp96uWFPl2A?si=tzUPu2s3yxs73JMb", "t": "v"}, {"n": "Wobbler", "u": "https://www.youtube.com/watch?v=YiZwrB50vlw&list=OLAK5uy_lyOrAgKF_hY2tkPIOzMtgqXQaBu1jzqLQ", "t": "v"}, {"n": "MESTIS", "u": "https://www.youtube.com/watch?v=28SsuZoEUJs&list=PLH22-xSMERQqCc0PELOhNvBMMSLpVh_lo&index=2", "t": "v"}, {"n": "VILDHJARTA", "u": "https://youtu.be/bSZMZiGpBxo?si=0wGMoBnppAN9j2Ie", "t": "g"}, {"n": "Opeth", "u": "https://www.youtube.com/watch?v=YNC1PdJ7Sdc&list=OLAK5uy_kjO2uXgSsIkKdbl550OdoTdlTLT8-FE7c&index=5", "t": "g"}, {"n": "Stömb", "u": "https://www.youtube.com/watch?v=yJT3SCNW6tc", "t": "g", "new": true}]}, {"t": "Блек-метал", "i": [{"n": "BURSHTYN", "u": "https://www.youtube.com/watch?v=VxCQX_LLZrc&list=PLKWG8rpexjfQi5u-7GcDDY7BsgxaPEy22", "t": "f"}, {"n": "Drudkh", "u": "https://www.youtube.com/watch?v=_srHB4-b6-c&list=PLKWG8rpexjfTlfDOrkYVU6giQMkeBumat&index=1", "t": "f", "note": "Як на мене український блек цікавіший ніж забугорний. У наших часто або містично-фольклорний мотив або націоналістичний, що робить музику для мене ціннішою і просто цікавішою."}, {"n": "Nokturnal Mortum", "u": "https://www.youtube.com/watch?v=vFgSxa1NtVo&list=PLKWG8rpexjfSLiikEFofo_J70rGNTTHdT", "t": "f", "note": "Найвідоміший наш блек гурт. Заслуханий мною до дир. Ше в школі на телефоні мав трек [Україна](https://youtu.be/qaJj7AaVtT8?si=od_xvLMU6F_jwIh1), ща всередині все розриває від цього сонгу."}, {"n": "Merzotna Potvora", "u": "https://youtu.be/UhLZrJI1wYk?si=zl2Y2jmaNI7T1Anr", "t": "v"}, {"n": "Кінбурн", "u": "https://www.youtube.com/watch?v=FdKzEY3u1EA&list=PLKWG8rpexjfQPIRz2yhnRi2N7jaWVgG6R&index=1", "t": "g"}]}, {"t": "Метал", "i": [{"n": "Fratello Metallo", "u": "https://www.youtube.com/watch?v=OF-4qGMTO-g&list=PLz3PXsqb-98G40iELpGplwkpaHZXvCuoO&index=1", "t": "f", "note": "Цей дід це один з перших метал виконавців яких я чув у житті і слухаю далі."}, {"n": "Dethklok", "u": "https://www.youtube.com/watch?v=R3_MhrAVQTA&list=PLgkeTCy3N0L36Rd8vLBHOesPjlAtPe-t6&index=1", "t": "v"}, {"n": "Golden God", "u": "https://www.youtube.com/watch?v=jYZR7yszaFk&list=OLAK5uy_nh498MDmzUZmpXOefzPvWMyURGhdGuF2I&index=4", "t": "v"}, {"n": "Deftones", "u": "https://www.youtube.com/watch?v=_t1vqLwqbyA", "t": "v", "new": true, "note": "hell yeah"}, {"n": "Alice In Chains", "u": "https://youtu.be/2maHkdezdEc?si=0v74ObW_cFRPHwot", "t": "v", "new": true, "note": "hell yeah 2"}, {"n": "Lamb of God", "u": "https://www.youtube.com/watch?v=JAsbeXfEXs8&list=PLxy1hNzYBr7X9N9uKOh4OKJuh7YgLcA8P&index=1", "t": "g"}, {"n": "Pantera", "u": "https://www.youtube.com/watch?v=R5pr9lDaEyw&list=OLAK5uy_nYG5pipbLt_-vJ6YKa1gqCPEBHeFao7Bs&index=9", "t": "g"}, {"n": "Nailbomb", "u": "https://www.youtube.com/watch?v=a4uI8jNY_hU&list=PLkROH3Eqs0T8X9OUjP_RowNLP4NA8Ros7&index=7", "t": "g"}, {"n": "Полинове Поле", "u": "https://youtu.be/1cY0acJMCaw?si=QwQdn3Vc4JYYIZKt", "t": "g"}, {"n": "MegamasS", "u": "https://www.youtube.com/watch?v=EwWrRM5UT3o", "t": "g", "new": true}, {"n": "Book of Black Earth", "u": "https://www.youtube.com/watch?v=IFYl-kFfEXk", "t": "g", "new": true}]}, {"t": "Фолк-метал", "i": [{"n": "Кому Вниз", "u": "https://www.youtube.com/watch?v=N2E1nz1C3Lk&list=PLp7odbZ2hncpXsspMXh4kRsKLntt6qC8q&index=10", "t": "v"}, {"n": "Motanka", "u": "https://www.youtube.com/watch?v=ksSRmQWergk&list=PLATRYzEYCoGvvxwNSz-_aRQXqB66IP3ci&index=6", "t": "g"}, {"n": "Тінь сонця", "u": "https://youtu.be/72f175PUriM?si=bcpJyMbKajNqlXvK", "t": "g"}, {"n": "Zbava", "u": "https://youtu.be/QbSmawXFJbQ?si=sWFhOb_ZacRaGoFc", "t": "g"}, {"n": "MagicMan", "u": "https://www.youtube.com/watch?v=SHN-ceEbonI", "t": "g", "new": true}]}, {"t": "Авангард", "i": [{"n": "Igorrr", "u": "https://youtu.be/KNJ0B5uU1QQ?si=Ec2T_mF6HmhO_cJ_", "t": "v"}, {"n": "Corpo-Mente", "u": "https://youtu.be/96EeSx60gYw?si=WVC7x1CCHjAZV258", "t": "v"}, {"n": "Rïcïnn", "u": "https://www.youtube.com/watch?v=SeEnenJDuJ0&list=PLP1lC0FnuI0IWTrKDF5yFUgxQ_zM5xeiH", "t": "v"}], "note": "будь яка активність пані Лори ле Пруненек, автоматично Very Good."}, {"t": "панк, Альт, інді", "i": [{"n": "ДК Енергетик", "u": "https://www.youtube.com/watch?v=FfAzbkmXWxo&list=OLAK5uy_nPFwM5_WQJPnY74Wmtav4ffaPN4Q58PAw&index=4", "t": "f"}, {"n": "The Unsleeping", "u": "https://youtu.be/HjxBfTknY-s?si=1W-ssa7mEXeW7ySR", "t": "f"}, {"n": "Do Sliz", "u": "https://www.youtube.com/watch?v=0_obbnaT9wg&list=PLlQgKoyLoWCHJfzsV5zmHm7dZ-fUWCvUI&index=11", "t": "f"}, {"n": "Morwan", "u": "https://www.youtube.com/watch?v=mig5l_T8ddw&list=OLAK5uy_mWzHih18x7DQpImUo2diLeuqc2thtnrRo", "t": "f"}, {"n": "Злипні", "u": "https://www.youtube.com/watch?v=gOJVSGipPKY&list=OLAK5uy_m3KpXEvF_ZeQAsSWMbzC48eDDGH1oLJXc&index=3", "t": "v"}, {"n": "Mistmorn", "u": "https://www.youtube.com/@Mistmorn/videos", "t": "v"}, {"n": "Оселедець", "u": "https://www.youtube.com/watch?v=eAekHrIjohU&list=PLU6APKeGd_7ZOmMPlyzOn8kjEn77sJq9q&index=1", "t": "v"}, {"n": "Пацюк", "u": "https://www.youtube.com/watch?v=CMtqly76AB4&list=OLAK5uy_k0rorWx-uKtLsLUwFtVOinkdyALg4XgNM", "t": "v"}, {"n": "діти інженерів", "u": "https://www.youtube.com/watch?v=P_EwaCv35cs&list=PLIYCAX_PgdgbFzBBeexh5f4lToeQaWHM3", "t": "g"}, {"n": "Мортидо", "u": "https://youtu.be/isEWQwEj7GE?si=onUdoOAZ_6jwZGeC", "t": "g"}, {"n": "СТРУКТУРА ЩАСТЯ", "u": "https://www.youtube.com/watch?v=mBlIWqMQr8g&list=OLAK5uy_lTXm67k1X3wr3sFBfKGG_x3wZaO3GkQts&index=4", "t": "g"}, {"n": "анастимоза", "u": "https://youtu.be/TA_6hxtg99M?si=mfs-c7lSzzOS-eyz", "t": "g"}, {"n": "Крихітка Цахес", "u": "https://www.youtube.com/watch?v=DM1d9gw6tKs&list=OLAK5uy_lpNomT5ttm0y97lSGZ9oBSlR-JsXvJT3Q", "t": "g"}, {"n": "Проклятий ***", "u": "https://www.youtube.com/watch?v=-bF0dXOApZ8&list=OLAK5uy_ngPaZ_9d1hHBcMANGq-vTcBSysaAFHXWQ&index=1", "t": "g"}, {"n": "Кристальні Шахти", "u": "https://www.youtube.com/watch?v=gSrTQN-Wrjs&list=OLAK5uy_kvzQplsIUSUe-ec6OnKdFhSmsgksWNimU&index=8", "t": "g"}, {"n": "OTOY", "u": "https://www.youtube.com/watch?v=pXiYINYS7Bo", "t": "g", "new": true}, {"n": "Дефенестрація", "u": "https://www.youtube.com/watch?v=9tYbnz0fmtA", "t": "g", "new": true}, {"n": "Valya Samurai", "u": "https://www.youtube.com/watch?v=6g6wwyuzbhA", "t": "g", "new": true}, {"n": "МС Брехунець", "u": "https://www.youtube.com/watch?v=bwGaLaGtzNQ", "t": "g", "new": true}, {"n": "пропаща сила", "u": "https://www.youtube.com/watch?v=FUNdi6DJWiY", "t": "g", "new": true}, {"n": "MC HIGHMESS", "u": "https://www.youtube.com/watch?v=0uQYRQEPGzk", "t": "g", "new": true}, {"n": "Село Близнюків", "u": "https://www.youtube.com/watch?v=lt1eMyYIiv0&list=OLAK5uy_nrbID3UudRFNlUzElO60Kptaxn5d8-4jU&index=1", "t": "g", "new": true}, {"n": "plaaaato", "u": "https://www.youtube.com/watch?v=a14nVUXNGoA", "t": "g", "new": true}, {"n": "левко", "u": "https://www.youtube.com/watch?v=qjbSJ8tDAG0", "t": "g", "new": true}, {"n": "Петрик Піхвоід", "u": "https://www.youtube.com/watch?v=9-z8GRv9xA0", "t": "g", "new": true}, {"n": "ВГНВЖ", "u": "https://www.youtube.com/watch?v=LZP2F6MUnr4", "t": "g", "new": true}]}, {"t": "Хіп-хоп", "i": [{"n": "cybermykola", "u": "https://www.youtube.com/watch?v=dLBE1KN_mUY&list=OLAK5uy_kQoVSmT11mSD91ZOCdcp4U6WzAqmvlgeY&index=6", "t": "f"}, {"n": "DRUMТИАТР", "u": "https://www.youtube.com/watch?v=Nd4c6OOnE4I&list=PLMOgBx34Vdns3PkyUB7LNPP6MMKOeCQgP&index=2", "t": "f"}, {"n": "D016", "u": "https://www.youtube.com/watch?v=w_o3SfcVKHE", "t": "f", "new": true}, {"n": "Death Grips", "u": "https://www.youtube.com/watch?v=-qxa91EwFco&list=PL228FAD202E1D8335", "t": "v"}, {"n": "MF Doom", "u": "https://www.youtube.com/watch?v=ypClJkPhx8o&list=PLeRL4Xd1rxH1b3Bbgq20-Jv3sT2EiAzIO&index=4", "t": "v"}, {"n": "Злий репер Зеник", "u": "https://www.youtube.com/watch?v=R2nwK9uNcko&list=PLf9HYfGj99F7HMNlWXFY7DsULpjXHsovf&index=1", "t": "v"}, {"n": "Закрите Суспільство та його друзі", "u": "https://www.youtube.com/watch?v=zU7NmoORBEI&list=PLUnVtvUC9_LK5PJ1mVacjVD2YgE0QAuij", "t": "v"}, {"n": "Joey Valence & Brae", "u": "https://www.youtube.com/watch?v=OklSZmIx9-o", "t": "v", "new": true}, {"n": "БАЙСТРЮКИ", "u": "https://www.youtube.com/watch?v=8o-cN4B6XPM", "t": "v", "new": true}, {"n": "ENDLESSX", "u": "https://youtu.be/T8MrJko9SvE?si=oV-ehfFKDsCUJXk2", "t": "v", "new": true}, {"n": "Фантом 2", "u": "https://youtu.be/7rHmy8lJt2U?si=S76qWNUfGztXoN3H", "t": "g"}, {"n": "REMAFO", "u": "https://www.youtube.com/watch?v=vVrBGRNHhrI&list=OLAK5uy_k6XQQjh93FEP7IMS4TJYA6n3gZ5zs_or4&index=11", "t": "g"}, {"n": "BRAT", "u": "https://www.youtube.com/watch?v=dF96uCv7fjI&list=OLAK5uy_n36IXPoy3DToazcSBbt5aWsGWnVzfOrJk&index=3", "t": "g"}, {"n": "Xarakter", "u": "https://www.youtube.com/watch?v=gQpR9WQxBsw", "t": "g", "new": true}]}, {"t": "Фолк та етно", "i": [{"n": "Мертвий Півень", "u": "https://www.youtube.com/watch?v=PXoLnR0IM7U&list=OLAK5uy_n0jXxHT9J0ttbZ1zMhzvos-Cidl2fYpbk&index=9", "t": "f", "note": "Слухав їх ще з 10 років, думаю через них я почав любити українську музику. Також треки [Франсуа](https://youtu.be/nZ1u8Sk4XDE?si=Kf_gX0gIWNtijKC5), [Б'ютіфул Карпати](https://youtu.be/u-ymCwdgSIY?si=qIfoL_2VIEGlEs8E), [Коли ти смієшся](https://youtu.be/EW3mELSrgHY?si=ve4AQAr7UDF2Yfac), [Ми помрем не в Парижі](https://youtu.be/sMOkpSHiPmE?si=dNyutK8aHcO_3wDx) і альбом [Пісні Мертвого Півня](https://www.youtube.com/watch?v=tC89UT2Q2pQ&list=OLAK5uy_meZf9zpMgJH5Uzv49rXBPf0BgzETBZ4EI) мега кайфаріки."}, {"n": "Вій", "u": "https://www.youtube.com/watch?v=ZWaCVSBNrzw&list=OLAK5uy_nX1lFiVEqO4KuZ-7wNz6Xq4t_GEKc9z3E&index=11", "t": "f", "note": "Найулюбленіший наш гурт, слухаю все і багато. Мега якісне звучання. Співають в основному про смерть."}, {"n": "Хорея Козацька", "u": "https://youtu.be/bSuM1NbwTxQ?si=QBxULDaOkAkzDctA", "t": "f", "note": "Хорея для мене відносно нове відкриття, загалом козацькі думи відкрили для мене дуже автентичний і непопсовий фолк. Шкода що ніхто не надихається ними."}, {"n": "Цукор Біла Смерть", "u": "https://www.youtube.com/watch?v=SdNIR4dqLME&list=PLBlpI6yhgjp6b9V2qJNUR35d1m30DEghT&index=1", "t": "f", "note": "Етно андеграунд у виконанні Світлани Няньо. Загалом її творчість варта уваги."}, {"n": "Баніта Байда", "u": "https://youtu.be/qL2ZazJtaTI?si=MxmJjFI4qX7P9jWw", "t": "v"}, {"n": "Wardruna", "u": "https://www.youtube.com/watch?v=pLqNSAZEFjU&list=PLkqEVvYWNxALd7_vjruXPJaCytDm_yGdB", "t": "v"}, {"n": "Heilung", "u": "https://youtu.be/QRg_8NNPTD8?si=1jYaTp1-1gpDecER", "t": "g"}, {"n": "Rohata Zhaba", "u": "https://youtu.be/rZf6Jl3L-Ac?si=ScOfAX2OlHtNMqHo", "t": "g"}, {"n": "Zvyntar", "u": "https://www.youtube.com/watch?v=yRVO6fh92OU&list=OLAK5uy_lRNDRXqkM-ZoVuvrk8jAdfTxYnlur3YnY&index=1", "t": "g"}, {"n": "Крутояр", "u": "https://youtu.be/RSXdnl24FgU?si=5KIX9r4sxHvUywWl", "t": "g"}, {"n": "KOLO", "u": "https://www.youtube.com/watch?v=XJ-iUPww4xQ&list=PLKWG8rpexjfSWnESIYPsdyi1xpYtsfaGM&index=4", "t": "g"}]}, {"i": [{"n": "Aphex Twin", "u": "https://www.youtube.com/watch?v=ulj5UJ5GHvE", "t": "f", "new": true}, {"n": "BREAKCORE", "u": "https://youtu.be/igAML-08IJo?si=6QE6Onx0akkNAuvJ", "t": "v"}, {"n": "MASTER BOOT RECORD", "u": "https://youtu.be/gzuK4AXAbcc?si=i3G3ErZ-rZl0uAI6", "t": "v"}, {"n": "Kurs Valut", "u": "https://www.youtube.com/watch?v=6SmbHKRi2GU&list=PLU6APKeGd_7ZJhG7HOgZ6hY7-78Mrn3po", "t": "v"}, {"n": "Massive Attack", "u": "https://www.youtube.com/watch?v=fQtyrAEjHAU", "t": "v", "new": true}, {"n": "Carpenter Brut", "u": "https://www.youtube.com/watch?v=wy9r2qeouiQ", "t": "v", "new": true}], "t": "ТЕХНО, ЕЛЕКТРО"}, {"t": "lo-fi, vaporwave", "i": [{"n": "Moderator", "u": "https://youtu.be/hD-fRaKoDOY?si=jQvGuUBE6bDIcs0B", "t": "f"}, {"n": "Tommy Guerrero", "u": "https://youtu.be/e05rLVZQKiU?si=fRka40wJG2qdhjXs", "t": "f"}, {"n": "Macroblank", "u": "https://youtu.be/GZ7o2IyDlmI?si=nEhdUrIqMX-Byb01", "t": "v"}, {"n": "Hipcut", "u": "https://www.youtube.com/watch?v=4hgx9a2qGsA&list=PLgLGefUns2t83RPiq1djdkLYZSwCxmOUT&index=1", "t": "v"}, {"n": "Louie Zong", "u": "https://youtu.be/BSyryNMZijQ?si=p5PiHlL_j_JGpmvC", "t": "v"}, {"n": "Emancipator", "u": "https://youtu.be/FR6twhetykU?si=mwkDRPIoQHRXtXVq", "t": "v"}, {"n": "JIM", "u": "https://youtu.be/3MTNsSfYK7I?si=Fs3ouNCZADyikI7n", "t": "g"}, {"n": "haircuts for men", "u": "https://youtu.be/PcAHWhVTjOk?si=aS782-c_TC2MPacF", "t": "g"}]}, {"t": "Джаз та блюз", "i": [{"n": "Morphine", "u": "https://www.youtube.com/watch?v=_Blq8WQvHOM&list=OLAK5uy_lbVQDGwbQS3mneX9k5lU4O_B5aRWSyVhY", "t": "f"}, {"n": "HLIBOROB", "u": "https://www.youtube.com/watch?v=-leorbjaizQ&list=OLAK5uy_lb7JqhimOyRvYY3WUTKrDgVefjSjCT2BE&index=3", "t": "f"}, {"n": "Ryo Fukui", "u": "https://youtu.be/kVV_z1lBNLo?si=mC2r752djhNCcOov", "t": "v"}, {"n": "Hugh Laurie", "u": "https://www.youtube.com/watch?v=pXAIOmt-VE4&list=PLkyUkL8LWU4NcHShKTBzjkn_dhHOGT32v", "t": "v"}, {"n": "The Heavy", "u": "https://youtu.be/lkvScx3Po8I?si=IvhkhZ9OlZxV8God", "t": "v"}, {"n": "Andrii Barmalii", "u": "https://www.youtube.com/watch?v=gjm36diB0UE", "t": "v", "new": true}, {"n": "Masayoshi Takanaka", "u": "https://www.youtube.com/watch?v=Ra4L_3EPHMc", "t": "g", "new": true}]}, {"t": "Поп та J-pop", "i": [{"n": "Kyary Pamyu Pamyu", "u": "https://youtu.be/Vpv3HoGvsdA?si=tyPmT_a7YfU8QmDn", "t": "f"}, {"n": "Hatsune Miku", "u": "https://www.youtube.com/watch?v=NocXEwsJGOQ&list=PLYVt6sUD_amTtozqHuhl0uPs2oy34HQLm&index=1", "t": "f"}, {"n": "Kesane Teto", "u": "https://www.youtube.com/watch?v=29-q7YnyUmY&list=PL1dGKN09sRtU299Em9Vil5lYeMDUJSzK1&index=33", "t": "f"}, {"n": "inabakumori", "u": "https://youtu.be/UnIhRpIT7nc?si=KywzAaYnR4GQ3tp9", "t": "v"}, {"n": "Kessoku Band", "u": "https://www.youtube.com/watch?v=fYBQJfPBmRg&list=OLAK5uy_mNWkxcU6VC_aWOFnpqYha-J5UMzwbVlx4&index=5", "t": "v"}, {"n": "Miki Matsubara", "u": "https://youtu.be/QNYT9wVwQ8A?si=jof2_HxNFPR0t7ut", "t": "v"}, {"n": "Princess Chelsea", "u": "https://www.youtube.com/watch?v=Yj2Xq5W7ywc", "t": "v", "new": true}, {"n": "Alizée", "u": "https://youtu.be/xq-aTe77bkA?si=dSNSFStwIZz2_sN4", "t": "g"}, {"n": "Halcali", "u": "https://www.youtube.com/watch?v=p75F21aaBIo", "t": "g", "new": true}, {"n": "ATARASHII GAKKO!", "u": "https://www.youtube.com/watch?v=dpbAAC3XZ8o", "t": "g", "new": true}]}, {"t": "Саундтреки", "i": [{"h": "Ігри"}, {"n": "Paul Romero (HoM&M ost)", "u": "https://www.youtube.com/watch?v=kSZO8vD54ts&list=PLB0C8D8F4E658C3BC&index=14", "t": "f"}, {"n": "Chris Christodoulou (Risk of Rain ost)", "u": "https://www.youtube.com/watch?v=Nn9trJXUrp0&list=OLAK5uy_mmdXvrsoA_d53mhqV1LSimC7bhwhSg-oI&index=18", "t": "f", "note": "Ці двоє обов'язкові до прослуховування, абсолютний топ, жодного посереднього трека."}, {"n": "ULTRAKILL ost", "u": "https://www.youtube.com/watch?v=h4eXX5LGxuI&list=PLZyWFrh7cNxIywIs8Tv-menKADZxa_0gu&index=3", "t": "v"}, {"n": "Shin Megami Tensei ost", "u": "https://www.youtube.com/watch?v=A6cSbof7Pik&list=PLNUCb-AGXXGwiqjnq4zk0W9WNgkwwRWw2&index=23", "t": "v"}, {"n": "Unreal Tournament", "u": "https://youtu.be/8Hn-pNxtByM?si=WKzM6l8KtgnsFgFp", "t": "v"}, {"n": "Skyrim ost", "u": "https://youtu.be/nRe3xFeyhVY?si=DenfgFIxj9Y3SZgw", "t": "v"}, {"n": "Mason Lindroth (Hylics OST)", "u": "https://www.youtube.com/watch?v=NdwVwX1hWzA", "t": "v", "new": true}, {"n": "DUSK ost", "u": "https://www.youtube.com/watch?v=MmrDhB0WVoY&list=PLBO2h-GzDvIbZorIP7TA8CYmvi9Dfgnbq&index=11", "t": "g"}, {"n": "Disco Elysium ost", "u": "https://www.youtube.com/watch?v=awFy4h6XMrQ&list=OLAK5uy_n9enLNuLjWTn67qj2aXP6FuJbX239vQdI&index=5", "t": "g"}, {"n": "Guilty Gear Strife ost", "u": "https://www.youtube.com/watch?v=-CjBtLnShAI&list=PLrVzvJxvOxw4abtlMyh6Snrz8kASi6BQ7", "t": "g"}, {"h": "Аніме"}, {"n": "Berserk ost", "u": "https://www.youtube.com/watch?v=wEvtnqh5OsE&list=PL9146BDACDA5C450A&index=1", "t": "f"}, {"n": "Cowboy Bebop ost", "u": "https://www.youtube.com/watch?v=UFFa0QoHWvE&list=PL1ij2T_0HM3SOUCOzK-VWVRoXPQESuTGG&index=1", "t": "f"}, {"n": "Samurai Champloo ost", "u": "https://www.youtube.com/watch?v=cNplZrRSjeI&list=PL3Zcuc4qZ3HE-jyia3GlEV9JWuoxCDgA2&index=22", "t": "v"}, {"n": "JoJo Bizarre Adventures ost", "u": "https://www.youtube.com/watch?v=wPdX66-Ag2s&list=PLJrvLNDbcTd4uwprjTN5nwwPzRmHf116i&index=1", "t": "v"}]}, {"i": [{"n": "bitcrush", "u": "https://www.youtube.com/watch?v=54wTuVDcEbU", "t": "v", "new": true}, {"n": "my bloody valentine", "u": "https://www.youtube.com/watch?v=hcOhXThqh_0", "t": "g", "new": true}, {"n": "Have A Nice Life", "u": "https://www.youtube.com/watch?v=QD6D5kFJrLY", "t": "g", "new": true}, {"n": "Neutral Milk Hotel", "u": "https://www.youtube.com/watch?v=FwI_4qHpt1o", "t": "g", "new": true}, {"n": "Black Country, New Road", "u": "https://www.youtube.com/watch?v=uOnjuIb1TWY", "t": "g", "new": true}, {"n": "The Microphones", "u": "https://www.youtube.com/watch?v=dnHyZ4_4I6s", "t": "g", "new": true}, {"n": "Candy Claws", "u": "https://www.youtube.com/watch?v=6I8fWWS3Lvw", "t": "g", "new": true}, {"n": "Captain Beefheart", "u": "https://www.youtube.com/watch?v=r9lpLm7jwQY", "t": "g", "new": true}], "t": "ПОСТ-РОК, ШУГЕЙЗ"}, {"t": "Рок", "i": [{"n": "Фліт", "u": "https://youtu.be/VOWmoANve8s?si=_IOs5aJHSsRMZSTB", "t": "v"}, {"n": "Bôa", "u": "https://www.youtube.com/watch?v=o7fgFaXKVa0&list=PLhR408jNIIlOG67yU2KgGZeMcSQOVi1QJ&index=1", "t": "g"}, {"n": "Cage the Elephant", "u": "https://www.youtube.com/watch?v=iECixGaKVk4&list=OLAK5uy_kmUWlclLqYq9AUdacZJ6Z4n_9d-7hvOTA", "t": "g"}, {"n": "British Sea Power", "u": "https://www.youtube.com/watch?v=_svvi4eQoXE&list=OLAK5uy_m7A1N7XjPZWtyoUQDwpeVZ5Um66PoL7kE", "t": "g"}, {"n": "Whitey", "u": "https://www.youtube.com/watch?v=auSnpXLhi40&list=OLAK5uy_k71jZVuTTaeQpdB9xZxYsJ6zKcjINHLe8", "t": "g"}, {"n": "Maromaro", "u": "https://www.youtube.com/watch?v=K4k1t1Misrk", "t": "g", "new": true}]}, {"t": "Рандом", "note": "це просто випадкові треки які я зберіг, серед них теж можна знайти унікальних виконавців", "i": [{"n": "Jim E. Brown", "u": "https://www.youtube.com/watch?v=lckf6aOA0Ps", "t": "g", "new": true}, {"n": "Микола Ковальський", "u": "https://www.youtube.com/watch?v=qCi_VJb3KLk", "t": "g", "new": true}, {"n": "Гуцули", "u": "https://www.youtube.com/watch?v=ZzgFJ260M9w", "t": "g", "new": true}, {"n": "Morbidi I Mnoći", "u": "https://www.youtube.com/watch?v=18Ku0EaiS88", "t": "g", "new": true}, {"n": "Unhole (Pusher ost)", "u": "https://www.youtube.com/watch?v=M96qlGiBGjA", "t": "g", "new": true}, {"n": "T.I.", "u": "https://www.youtube.com/watch?v=AyupQ96gKoQ", "t": "g", "new": true}, {"n": "Ween", "u": "https://www.youtube.com/watch?v=tkzY_VwNIek", "t": "g", "new": true}, {"n": "Steve Vai", "u": "https://www.youtube.com/watch?v=Yw74sDWPH7U", "t": "g", "new": true}, {"n": "La Strada", "u": "https://www.youtube.com/watch?v=LfI_oZ7Ck3I", "t": "g", "new": true}, {"n": "Колір Ночі", "u": "https://www.youtube.com/watch?v=GLUqcOZlDHo", "t": "g", "new": true}, {"n": "piri & tommy", "u": "https://www.youtube.com/watch?v=AVRZXmg_iFE", "t": "g", "new": true}, {"n": "Veronica Maggio", "u": "https://www.youtube.com/watch?v=uwpEKeQTqW8", "t": "g", "new": true}, {"n": "jasper", "u": "https://www.youtube.com/watch?v=tXmHLdxCVt0", "t": "g", "new": true}, {"n": "009 Sound System", "u": "https://www.youtube.com/watch?v=TKfS5zVfGBc", "t": "g", "new": true}, {"n": "SKINHATE", "u": "https://www.youtube.com/watch?v=7BjmZ9F7KFs", "t": "g", "new": true}, {"n": "LEMON BOY", "u": "https://www.youtube.com/watch?v=Y3MACUEAimI", "t": "g", "new": true}, {"n": "The Claypool Lennon Delirium", "u": "https://www.youtube.com/watch?v=snyyaW9IdIw", "t": "g", "new": true}, {"n": "Stary Olsa", "u": "https://www.youtube.com/watch?v=rSoFGNFsHNs", "t": "g", "new": true}, {"n": "Holy Fuck", "u": "https://www.youtube.com/watch?v=NfGw8crLcDw", "t": "g", "new": true}, {"n": "Микола Мозговий", "u": "https://www.youtube.com/watch?v=r3SQVAMI1fw", "t": "g", "new": true}, {"n": "Duncan Trussell", "u": "https://www.youtube.com/watch?v=S_k48nwUNTM", "t": "g", "new": true}, {"n": "Flow", "u": "https://www.youtube.com/watch?v=Y3LbsVqdKko", "t": "g", "new": true}, {"n": "Adventure Time ost", "u": "https://www.youtube.com/watch?v=wtsQkP8iQ8o", "t": "g", "new": true}, {"n": "Alex G", "u": "https://www.youtube.com/watch?v=niUDtr9m4uU", "t": "g", "new": true}, {"n": "Squarepusher", "u": "https://www.youtube.com/watch?v=LKJ-0ZO4pxo", "t": "g", "new": true}, {"n": "Katarina Gryvul", "u": "https://www.youtube.com/watch?v=Itu9wy7Rbz0", "t": "g", "new": true}, {"n": "Skinshape", "u": "https://www.youtube.com/watch?v=PjppZa6HjU4", "t": "g", "new": true}, {"n": "Okolytsia", "u": "https://www.youtube.com/watch?v=MqdyXbDU6ZY", "t": "g", "new": true}, {"n": "haku.", "u": "https://www.youtube.com/watch?v=J76S5q_ETfo", "t": "g", "new": true}, {"n": "The Handsome Family", "u": "https://www.youtube.com/watch?v=Y4SjTUPC6gI", "t": "g", "new": true}, {"n": "Chikoi the Maid", "u": "https://www.youtube.com/watch?v=VNRl_CCEFFQ", "t": "g", "new": true}, {"n": "Thirty Seconds To Mars", "u": "https://www.youtube.com/watch?v=8yvGCAvOAfM", "t": "g", "new": true}, {"n": "Blooms Corda", "u": "https://www.youtube.com/watch?v=0_rl_s-KD0E", "t": "g", "new": true}, {"n": "RAT BOY", "u": "https://www.youtube.com/watch?v=JVTS3fyoAEQ", "t": "g", "new": true}, {"n": "Astrophysics", "u": "https://www.youtube.com/watch?v=Q_Ubslqef-g", "t": "g", "new": true}, {"n": "We Hate You Please Die", "u": "https://www.youtube.com/watch?v=Sy3bIXcalj0", "t": "g", "new": true}, {"n": "Venetian Snares", "u": "https://www.youtube.com/watch?v=kk2Cq1dgKHY", "t": "g", "new": true}, {"n": "Pink Floyd", "u": "https://www.youtube.com/watch?v=Eq8ZiZ9xiLw", "t": "g", "new": true}, {"n": "Colour Haze", "u": "https://www.youtube.com/watch?v=KSHFhHnguZ0", "t": "g", "new": true}, {"n": "Motörhead", "u": "https://www.youtube.com/watch?v=Wh3t49NsWBA", "t": "g", "new": true}, {"n": "Areknuteknyterne", "u": "https://www.youtube.com/watch?v=Lw6Wjd9lALM", "t": "g", "new": true}, {"n": "Doja Cat", "u": "https://www.youtube.com/watch?v=mXnJqYwebF8", "t": "g", "new": true}, {"n": "Melvins", "u": "https://www.youtube.com/watch?v=U7ha6xY-Nro", "t": "g", "new": true}, {"n": "Sasha Dmytriyuk", "u": "https://www.youtube.com/watch?v=QVkCEp1ju_0", "t": "g", "new": true}, {"n": "Hand Turkey", "u": "https://www.youtube.com/watch?v=eVsCfvNbV80", "t": "g", "new": true}, {"n": "Warpaint", "u": "https://www.youtube.com/watch?v=yOFxb0F2F2A", "t": "g", "new": true}, {"n": "примара x whitelope", "u": "https://www.youtube.com/watch?v=KgL3WiPtMvg", "t": "g", "new": true}, {"n": "OMFO", "u": "https://www.youtube.com/watch?v=Y8F-s23myIM", "t": "g", "new": true}, {"n": "Norma Tanega", "u": "https://www.youtube.com/watch?v=aY3CwyCJAZc", "t": "g", "new": true}]}, {"t": "Плейлисти", "note": "Я ніколи не складаю плейлістів, тому ті, які є вони неструктуровані і неповні. Додаю для дослідженя і додавання тобі виконавців.", "i": [{"n": "кайфаріки елітні", "u": "https://youtube.com/playlist?list=PL1V5jRDhlTK332GkbHl2UhBQijWbDqyKM&si=IFVJ-vbQNPSc0uHH", "note": "Цілі альбоми кайфових виконавців, багато були згаданими у списках, але не всі."}, {"n": "кайфаріки короткі", "u": "https://youtube.com/playlist?list=PL1V5jRDhlTK27UFwWUwzPK6jurRii_dHx&si=byOSTPCUrOAOIqq8", "note": "Одиночні пісні кайфових виконавців. Більшість з них з кайфаріків елітних."}, {"n": "jazz", "u": "https://youtube.com/playlist?list=PL1V5jRDhlTK0cb42dp9b1Pnre4f5xU50A&si=kalV0XMxNigr-7x9", "note": "Джаз."}, {"n": "фільтраційний табір", "u": "https://youtube.com/playlist?list=PL1V5jRDhlTK3YlTXqzNA2lj2IojAAa2Ux&si=qwI-vK5W0-3vGjpi", "note": "Просто ліст з музикою яку я лінуюсь розподілити чи просто не хочу загубити. Максимально різна, все на купу."}, {"n": "dungeon synth", "u": "https://youtube.com/playlist?list=PL1V5jRDhlTK2PBYhpuE5ZVWYNO15AIV9D&si=egKxQSoZnwbFxugA", "note": "Теж як кайфаріки але конкретний жанр."}, {"n": "metal (very old)", "u": "https://youtube.com/playlist?list=PL1V5jRDhlTK1O8zTOEE8Y3TJc9fh2Lj2g&si=x7PucRquZj440Np0", "note": "Старий ліст, який давно не поповнюється і давно не слухається. За половину зараз крінжово, але є шо є. Додав бо є що досліджувати."}, {"n": "Twitch Stream Music", "u": "https://youtube.com/playlist?list=PLvzIntG6lWtfCOeQFAwshakVZiQhicX3M&si=-qK9KqWwb-DlnoNb", "note": "Ліст одного чувака з твіча. Теж є багато цікавого."}], "plain": true}, {"t": "Джерела", "i": [{"n": "Територія А", "u": "https://www.youtube.com/watch?v=3GmcEP1TqSQ&list=PLmroLg9DOolZjSM3lCUOFzu7hyCJW6TVE&index=1", "d": "золота епоха української музики"}, {"n": "Цибуля FM", "u": "https://www.youtube.com/@kulpar4m33pilla88", "d": "збірки з музикою, у форматі радіо"}, {"n": "UKRTRASHDUB", "u": "https://www.youtube.com/@UkrTrashDub20", "d": "кавери українською"}, {"n": "Український Наступ", "u": "https://www.youtube.com/@ukr.nastup", "d": "збірки з музикою"}, {"n": "UA Black Metal", "u": "https://www.youtube.com/@uablackmetal/videos", "d": "тут здається весь український блек"}], "plain": true}]}</script>
+<script>
+const SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+const ORIG = JSON.parse(document.getElementById('data').textContent);
+const ORIG_PIC = document.getElementById('pic').getAttribute('src') || '';
+const KEY = 'music-edits:' + location.pathname;
+// редактор видно лише за адресою з ?edit (наприклад, сайт.com/?edit)
+const EDIT_OK = /[?&#]edit\b/.test(location.search + location.hash);
+const TIER = { f:'favorite', v:'very good', g:'good' };
+const NEXT = { f:'v', v:'g', g:'f', '':'f' };   // good = без позначки
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.6 1c.5 3.6-1.6 5.6-3.6 7.9C7.3 10.8 5.5 12.9 5.5 16a6.5 6.5 0 0 0 13 0c0-2.9-1.4-5.1-3-6.6.1 1.7-.6 3-1.8 3.6.6-4.3-.7-8.9-1.1-12z"/></svg>';
+const mark = t => t === 'f' ? `<i class="mk f" title="favorite">${HEART}</i>` : t === 'v' ? `<i class="mk v" title="very good">${FLAME}</i>` : '<i class="mk g" title="good"></i>';
+const RANK = { f:0, v:1, g:2 };
+// Фон: кольоровий або сірий. Вибір запам'ятовується в браузері; без вибору — як задано у файлі.
+const BG_KEY = 'music-bg', BG_DEFAULT = true;
+function bgColorful() {
+  try { const v = localStorage.getItem(BG_KEY); if (v) return v === 'color'; } catch {}
+  return BG_DEFAULT;
+}
+// Порядок за статусом: favorite → very good → good, а new — у кінці своєї групи.
+// Сортування стабільне: у межах однакового статусу лишається порядок, заданий вручну.
+// Підзаголовки не рухаються — кожен підрозділ сортується окремо. Плейлисти й Джерела не чіпаються.
+function sortedItems(sec) {
+  if (sec.plain) return sec.i;
+  const key = x => RANK[x.t || 'g'] * 2 + (x.new ? 1 : 0);
+  const out = [];
+  let seg = [];
+  const flush = () => { out.push(...seg.map((x, k) => [x, k]).sort((a, b) => key(a[0]) - key(b[0]) || a[1] - b[1]).map(p => p[0])); seg = []; };
+  for (const x of sec.i) {
+    if ('h' in x) { flush(); out.push(x); } else seg.push(x);
+  }
+  flush();
+  return out;
+}
+
+let state = null, changed = false, editing = false;
+try {
+  const s = JSON.parse(localStorage.getItem(KEY));
+  if (s && s.base === ORIG.rev) { state = s.data; changed = true; }
+} catch {}
+if (!state) state = structuredClone(ORIG.sections);
+
+/* ---------- фото над блоком «Музика» ---------- */
+// Змінене фото зберігається в цьому браузері ('' — фото прибрано) і потрапляє у файл при «зберегти файл».
+const PIC_KEY = KEY + ':pic';
+const picEl = document.getElementById('pic');
+function storedPic() { try { return localStorage.getItem(PIC_KEY); } catch { return null; } }
+function applyPic() {
+  const s = storedPic();
+  if (s !== null) picEl.src = s;
+  picEl.hidden = !picEl.getAttribute('src');
+}
+function setPic(v) {
+  try { localStorage.setItem(PIC_KEY, v); } catch { alert('Фото завелике, щоб зберегти в браузері.'); return; }
+  applyPic(); renderTools();
+}
+function pickPic() {
+  const inp = el('input', { type: 'file', accept: 'image/*' });
+  inp.onchange = () => {
+    const f = inp.files[0]; if (!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      // зменшуємо до 480px по довшій стороні, щоб файл лишався легким
+      const k = Math.min(1, 480 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      let d = c.toDataURL('image/webp', .82);
+      if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', .85);
+      URL.revokeObjectURL(url); setPic(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); alert('Не вдалося відкрити це зображення.'); };
+    img.src = url;
+  };
+  inp.click();
+}
+function renderPicTools() {
+  const box = document.getElementById('pictools');
+  box.replaceChildren();
+  if (!editing) return;
+  const has = !picEl.hidden;
+  box.append(el('button', { textContent: has ? 'змінити фото' : '+ фото', onclick: pickPic }));
+  if (has) box.append(el('button', { textContent: 'прибрати фото', onclick: () => setPic('') }));
+}
+applyPic();
+
+/* Бічна панель без власного скролу: якщо вона вища за вікно, то прокручується разом зі
+   сторінкою, поки не покаже свій низ, і далі тримається на місці. */
+const asideEl = document.querySelector('aside');
+function fitAside() {
+  asideEl.style.top = Math.min(56, innerHeight - asideEl.offsetHeight - 24) + 'px';
+}
+new ResizeObserver(fitAside).observe(asideEl);
+addEventListener('resize', fitAside);
+
+function save() {
+  changed = true;
+  try { localStorage.setItem(KEY, JSON.stringify({ base: ORIG.rev, data: state })); } catch {}
+  renderTools();
+}
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mdLinks = s => esc(s).replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
+const notesHtml = (s, cls = 'note') => s ? s.split('\n').filter(Boolean).map(p => `<p class="${cls}">${mdLinks(p)}</p>`).join('') : '';
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  for (const k of kids) if (k) e.append(k);
+  return e;
+}
+
+/* ---------- перегляд ---------- */
+function viewSection(sec) {
+  const s = el('section', { className: sec.plain ? 'plain' : '' });
+  s.insertAdjacentHTML('beforeend', `<h2><span>${esc(sec.t)}</span><span>${sec.i.filter(x => !('h' in x)).length}</span></h2>` + notesHtml(sec.note, 'note snote'));
+  for (const it of sortedItems(sec)) {
+    if ('h' in it) { s.insertAdjacentHTML('beforeend', `<h3>${esc(it.h)}</h3>`); continue; }
+    appendRow(s, sec, it);
+  }
+  return s;
+}
+function appendRow(box, sec, it) {
+  const a = el('a', { className: 'row', href: it.u || '#', target: '_blank', rel: 'noopener' });
+  a.dataset.k = (it.n || '').toLowerCase();
+  a.dataset.u = it.u || '';
+  a.innerHTML = (sec.plain ? '' : mark(it.t || 'g'))
+    + `<span class="n">${esc(it.n || '—')}</span>`
+    + (it.new && !sec.plain ? '<i class="nw" title="new"></i>' : '')
+    + (it.d ? `<span class="d">${esc(it.d)}</span>` : '')
+    + `<span class="x" title="відкрити на YouTube">↗</span>`;
+  box.append(a);
+  box.insertAdjacentHTML('beforeend', notesHtml(it.note));
+}
+
+/* ---------- режим «за статусом» ----------
+   Три стовпці: favorite / very good / good. У кожному виконавці згруповані за жанрами
+   (у порядку жанрів), Рандом — окремим розділом унизу, Плейлисти й Джерела — як завжди. */
+const VIEW_KEY = 'music-view';
+function viewMode() { try { return localStorage.getItem(VIEW_KEY) === 'tier' ? 'tier' : 'genre'; } catch { return 'genre'; } }
+const isRandom = sec => /^рандом$/i.test((sec.t || '').trim());
+function tierSections() {
+  const genres = state.filter(sec => !sec.plain && !isRandom(sec));
+  const s = el('section', { className: 'split tiers' });
+  const w = el('div', { className: 'cols' });
+  w.style.setProperty('--n', 3);
+  s.append(w);
+  for (const tier of ['f', 'v', 'g']) {
+    const part = el('div', { className: 'part' });
+    let n = 0;
+    for (const sec of genres) {
+      let sub = '', head = false;
+      for (const it of sortedItems(sec)) {
+        if ('h' in it) { sub = it.h; head = false; continue; }
+        if ((it.t || 'g') !== tier || !(it.n || it.u)) continue;
+        if (!head) { part.insertAdjacentHTML('beforeend', `<h3>${esc(sec.t)}${sub ? ' · ' + esc(sub) : ''}</h3>`); head = true; }
+        appendRow(part, sec, it); n++;
+      }
+    }
+    part.insertAdjacentHTML('afterbegin', `<h2><span class="th">${mark(tier)}${TIER[tier]}</span><span>${n}</span></h2>`);
+    w.append(part);
+  }
+  return [s, ...state.filter(sec => isRandom(sec) || sec.plain).map(viewSection)];
+}
+
+/* ---------- редагування ---------- */
+// Висота поля коментаря під текст. Де браузер вміє сам (field-sizing), JS не потрібен.
+// Інакше всі поля підганяються разом за один прохід: окремий вимір кожного з ~200 полів
+// змушував браузер щоразу перераховувати розкладку, і вхід у редактор «зависав».
+const AUTO_SIZE = CSS.supports('field-sizing', 'content');
+const growQ = new Set();
+let growRaf = 0;
+function grow(t) {
+  if (AUTO_SIZE) return;
+  growQ.add(t);
+  growRaf ||= requestAnimationFrame(() => {
+    growRaf = 0;
+    const ts = [...growQ].filter(x => x.isConnected);
+    growQ.clear();
+    const y = scrollY;
+    for (const x of ts) x.style.height = 'auto';
+    const hs = ts.map(x => x.scrollHeight);
+    ts.forEach((x, i) => { x.style.height = hs[i] + 'px'; });
+    if (scrollY !== y) scrollTo(0, y);
+  });
+}
+function field(obj, key, props, onEmptyDelete) {
+  const tag = props.multiline ? 'textarea' : 'input';
+  const f = el(tag, { value: obj[key] || '', placeholder: props.placeholder || '', className: props.className || '' });
+  if (tag === 'textarea') { f.rows = 1; grow(f); }
+  f.addEventListener('input', () => {
+    if (tag === 'textarea') grow(f);
+    const v = f.value.trim();
+    if (v) obj[key] = tag === 'textarea' ? f.value : v; else delete obj[key];
+    save();
+  });
+  return f;
+}
+
+// Редагування змінює лише потрібні елементи, без повної перебудови — прокрутка не скидається.
+const secEl = new Map(); // об'єкт розділу -> його <section>
+
+function itemBoxInner(sec, it) {
+  const box = el('div', { className: 'item' + ('h' in it ? ' hd' : '') });
+  const rm = el('button', { className: 'del', textContent: '×', title: 'видалити', onclick: () => {
+    if (!('h' in it) && it.n && !confirm(`Видалити «${it.n}»?`)) return;
+    sec.i.splice(sec.i.indexOf(it), 1); box.remove(); save();
+  }});
+  if ('h' in it) {
+    box.append(el('div', { className: 'top' }, field(it, 'h', { placeholder: 'підзаголовок', className: 'h' }), rm));
+    return box;
+  }
+  const top = el('div', { className: 'top' });
+  let tierBtn = null;
+  if (!sec.plain) {
+    tierBtn = el('button');
+    const paint = () => {
+      const tt = it.t || 'g';
+      tierBtn.className = 'tier ' + tt;
+      tierBtn.innerHTML = mark(tt);
+      tierBtn.title = 'рівень: ' + TIER[tt] + ' (клік — змінити)';
+    };
+    tierBtn.onclick = () => { it.t = NEXT[it.t || '']; paint(); save(); };
+    paint();
+  }
+  let newBtn = null;
+  if (!sec.plain) {
+    newBtn = el('button');
+    const paintNew = () => { newBtn.className = 'nwb' + (it.new ? ' on' : ''); newBtn.title = it.new ? 'new (клік — зняти)' : 'позначити як new'; };
+    newBtn.onclick = () => { if (it.new) delete it.new; else it.new = true; paintNew(); save(); };
+    paintNew();
+  }
+  // Список жанрів оновлюється заздалегідь (при наведенні/фокусі) і лише якщо розділи змінились:
+  // якщо перебудовувати його в момент кліку, браузер закриває випадайку або губить вибір.
+  const sel = el('select', { title: 'перенести в інший розділ' });
+  const fill = () => {
+    const sig = state.map(x => x.t || '—').join('|');
+    if (sel._sig === sig && sel._secs.includes(sec)) return;
+    sel._sig = sig; sel._secs = state.slice();
+    sel.innerHTML = '';
+    for (const x of sel._secs) sel.append(el('option', { textContent: x.t || '—', selected: x === sec }));
+  };
+  fill();
+  sel.addEventListener('mouseenter', fill);
+  sel.addEventListener('focus', fill);
+  sel.addEventListener('change', () => {
+    const target = sel._secs[sel.selectedIndex];
+    if (!target || target === sec || !state.includes(target)) { sel.selectedIndex = sel._secs.indexOf(sec); return; }
+    sec.i.splice(sec.i.indexOf(it), 1);
+    target.i.push(it);
+    secEl.get(target)?.querySelector(':scope > .adds').before(itemBox(target, it));
+    // на старому місці на мить лишається підказка, куди пішов рядок
+    const note = el('div', { className: 'moved', textContent: `${it.n || it.h || 'рядок'} → ${target.t || '—'}` });
+    box.replaceWith(note);
+    setTimeout(() => { note.style.opacity = '0'; }, 1800);
+    setTimeout(() => note.remove(), 2300);
+    save();
+  });
+  top.append(...[tierBtn, field(it, 'n', { placeholder: 'виконавець', className: 'n' }), newBtn, sel, rm].filter(Boolean));
+  box.append(top, el('div', { className: 'sub' },
+    field(it, 'u', { placeholder: 'посилання' }),
+    sec.plain ? field(it, 'd', { placeholder: 'короткий опис' }) : null,
+    field(it, 'note', { multiline: true, placeholder: 'коментар' })));
+  return box;
+}
+
+function focusIn(node, selector) {
+  const f = node.querySelector(selector);
+  if (!f) return;
+  f.focus({ preventScroll: true });
+  node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function editSection(sec) {
+  const s = el('section', { className: 'ed' + (sec.plain ? ' plain' : '') });
+  secEl.set(sec, s);
+  const up = el('button', { textContent: '↑', title: 'вище', onclick: () => moveSection(sec, -1) });
+  const down = el('button', { textContent: '↓', title: 'нижче', onclick: () => moveSection(sec, 1) });
+  const del = el('button', { className: 'del', textContent: '×', title: 'видалити розділ', onclick: () => {
+    const n = sec.i.filter(x => !('h' in x)).length;
+    if (n && !confirm(`Видалити розділ «${sec.t || ''}» разом з ${n} записами?`)) return;
+    state.splice(state.indexOf(sec), 1); s.remove(); secEl.delete(sec); save();
+  }});
+  s.append(el('div', { className: 'sh' }, field(sec, 't', { placeholder: 'назва розділу' }), up, down, del));
+  // опис розділу показується під назвою розділу; поле видно навіть порожнім
+  s.append(el('div', { className: 'item sub snote-ed' }, field(sec, 'note', { multiline: true, placeholder: '+ опис розділу — буде видно під назвою' })));
+  for (const it of sec.i) s.append(itemBox(sec, it));
+
+  const adds = el('div', { className: 'adds' });
+  const add = item => {
+    sec.i.push(item);
+    const box = itemBox(sec, item);
+    adds.before(box); save();
+    focusIn(box, '.top input');
+  };
+  adds.append(
+    el('button', { textContent: '+ виконавець', onclick: () => add(sec.plain ? { n: '', u: '' } : { n: '', u: '', t: 'g' }) }),
+    el('button', { textContent: '+ підзаголовок', onclick: () => add({ h: '' }) }));
+  s.append(adds);
+  return s;
+}
+
+/* ---------- перетягування ---------- */
+// Тягнути можна за ⠿ (миша, тачпад, палець). Лінія показує, куди ляже рядок; Esc — скасувати.
+let drag = null, drop = null;
+
+function itemBox(sec, it) {
+  const box = itemBoxInner(sec, it);
+  box._it = it; box._sec = sec;
+  box.dataset.drag = '';
+  const grip = el('span', { className: 'grip', textContent: '⠿', title: 'перетягнути' });
+  box.querySelector('.top').prepend(grip);
+  grip.addEventListener('pointerdown', e => startDrag(e, box, grip));
+  return box;
+}
+
+function startDrag(e, box, grip) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  const x0 = e.clientX, y0 = e.clientY;
+  let started = false, lastX = x0, lastY = y0, raf = 0;
+  const label = el('div', { className: 'ghost', textContent: box._it.n || box._it.h || '…' });
+
+  const autoscroll = () => {
+    const edge = 70, max = 18;
+    const v = lastY < edge ? -max * (1 - lastY / edge) : lastY > innerHeight - edge ? max * (1 - (innerHeight - lastY) / edge) : 0;
+    if (v) { scrollBy(0, v); findDrop(lastX, lastY); }
+    raf = requestAnimationFrame(autoscroll);
+  };
+  const move = ev => {
+    lastX = ev.clientX; lastY = ev.clientY;
+    if (!started) {
+      if (Math.hypot(lastX - x0, lastY - y0) < 4) return;
+      started = true; drag = box;
+      box.classList.add('dragging');
+      document.body.append(label);
+      document.body.classList.add('dragging-now');
+      raf = requestAnimationFrame(autoscroll);
+    }
+    label.style.transform = `translate(${lastX + 14}px, ${lastY + 10}px)`;
+    findDrop(lastX, lastY);
+  };
+  const end = ev => {
+    grip.removeEventListener('pointermove', move);
+    grip.removeEventListener('pointerup', end);
+    grip.removeEventListener('pointercancel', end);
+    removeEventListener('keydown', esc);
+    cancelAnimationFrame(raf);
+    if (started && ev && ev.type === 'pointerup' && drop) performDrop();
+    markDrop(null);
+    box.classList.remove('dragging');
+    document.body.classList.remove('dragging-now');
+    label.remove(); drag = null;
+  };
+  const esc = ev => { if (ev.key === 'Escape') { markDrop(null); end(null); } };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+  addEventListener('keydown', esc);
+}
+
+function markDrop(target) {
+  if (drop) drop.node.classList.remove('drop-before', 'drop-after');
+  drop = target;
+  if (drop) drop.node.classList.add(drop.after ? 'drop-after' : 'drop-before');
+}
+
+function findDrop(x, y) {
+  const under = document.elementFromPoint(x, y);
+  const s = under && under.closest('section.ed');
+  const sec = s && [...secEl].find(([, node]) => node === s)?.[0];
+  if (!sec) return markDrop(null);
+  const item = under.closest('.item[data-drag]');
+  let target;
+  if (item && item === drag) target = null;
+  else if (item) {
+    const r = item.getBoundingClientRect();
+    target = { node: item, ref: item, after: y > r.top + r.height / 2, sec };
+  } else {
+    // над заголовком розділу — на початок, нижче за всі рядки — в кінець
+    const first = s.querySelector(':scope > .item[data-drag]');
+    if (first && first !== drag && y < first.getBoundingClientRect().top) target = { node: first, ref: first, after: false, sec };
+    else target = { node: s.querySelector(':scope > .adds'), ref: null, after: false, sec };
+  }
+  if (!target) return markDrop(null);
+  if (!drop || drop.node !== target.node || drop.after !== target.after) markDrop(target);
+}
+
+function performDrop() {
+  const box = drag, it = box._it, from = box._sec, { ref, after, sec } = drop;
+  if (ref === box) return;
+  markDrop(null);
+  from.i.splice(from.i.indexOf(it), 1);
+  sec.i.splice(ref ? sec.i.indexOf(ref._it) + (after ? 1 : 0) : sec.i.length, 0, it);
+  const nb = from === sec ? box : itemBox(sec, it);   // інший розділ — новий рядок (там свої кнопки)
+  if (nb !== box) box.remove();
+  if (ref) ref[after ? 'after' : 'before'](nb);
+  else secEl.get(sec).querySelector(':scope > .adds').before(nb);
+  save();
+}
+
+// Міняє розділ місцями з найближчим розділом того ж типу (жанр з жанром, плейлисти/джерела між собою),
+// і підкручує сторінку так, щоб розділ лишився під курсором.
+function moveSection(sec, d) {
+  const i = state.indexOf(sec);
+  let j = i + d;
+  while (j >= 0 && j < state.length && !!state[j].plain !== !!sec.plain) j += d;
+  if (j < 0 || j >= state.length) return;
+  const a = secEl.get(sec), b = secEl.get(state[j]);
+  const before = a.getBoundingClientRect().top;
+  [state[i], state[j]] = [state[j], state[i]];
+  const mark = document.createComment('');
+  a.replaceWith(mark); b.replaceWith(a); mark.replaceWith(b);
+  scrollBy(0, a.getBoundingClientRect().top - before);
+  save();
+}
+
+/* ---------- верхні кнопки ---------- */
+const tools = document.getElementById('tools');
+// Скільки всього виконавців (без Плейлистів і Джерел), з правильним відмінком.
+function renderCount() {
+  const n = state.filter(s => !s.plain).reduce((a, s) => a + s.i.filter(x => !('h' in x) && (x.n || x.u)).length, 0);
+  const m10 = n % 10, m100 = n % 100;
+  const w = m10 === 1 && m100 !== 11 ? 'виконавець' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'виконавці' : 'виконавців';
+  document.getElementById('count').textContent = `${n} ${w}`;
+}
+function renderTools() {
+  renderPicTools();
+  renderCount();
+  tools.innerHTML = '';
+  if (!editing) {
+    if (EDIT_OK) tools.append(el('button', { textContent: 'редагувати', onclick: () => { editing = true; for (const sec of state) sec.i = sortedItems(sec); render(true); } }));
+    tools.append(el('button', { textContent: viewMode() === 'tier' ? 'за жанрами' : 'за статусом',
+      title: 'перемкнути поділ: за жанрами або в три стовпці favorite / very good / good', onclick: () => {
+      try { localStorage.setItem(VIEW_KEY, viewMode() === 'tier' ? 'genre' : 'tier'); } catch {}
+      document.getElementById('q').value = '';
+      render(true);
+    }}));
+    tools.append(el('button', { textContent: bgColorful() ? 'сірий фон' : 'кольоровий фон', onclick: () => {
+      try { localStorage.setItem(BG_KEY, bgColorful() ? 'grey' : 'color'); } catch {}
+      window.applyBg?.(); renderTools();
+    }}));
+    return;
+  }
+  if (changed) tools.append(el('span', { textContent: 'зміни збережено в цьому браузері' }));
+  tools.append(
+    el('button', { textContent: 'зберегти файл', title: 'завантажити html зі змінами', onclick: exportFile }),
+    el('button', { textContent: 'скинути', title: 'повернути початкові списки', onclick: () => {
+      if (!confirm('Скинути всі зміни і повернути списки, які зашиті у файл?')) return;
+      localStorage.removeItem(KEY); localStorage.removeItem(PIC_KEY); localStorage.removeItem(KEY + ':head'); picEl.src = ORIG_PIC; applyPic();
+      state = structuredClone(ORIG.sections); changed = false; render(true);
+    }}),
+    el('button', { textContent: 'готово', style: 'color:var(--fg)', onclick: () => {
+      editing = false;
+      for (const sec of state) sec.i = sec.i.filter(x => ('h' in x) ? x.h : (x.n || x.u));
+      state = state.filter(sec => sec.i.length || sec.note);
+      for (const sec of state) sec.i = sortedItems(sec);
+      save(); render(true);
+    }}),
+  );
+}
+
+function exportFile() {
+  const rev = Date.now();
+  const json = JSON.stringify({ rev, sections: state.map(sec => ({ ...sec, i: sortedItems(sec) })) }).replace(/</g, '\\u003c');
+  let html = SRC.replace(/(<script type="application\/json" id="data">)[\s\S]*?(<\/script>)/, (_, a, b) => a + json + b)
+    .replace(/<img class="pic" id="pic"[^>]*>/, () => `<img class="pic" id="pic" src="${picEl.hidden ? '' : picEl.getAttribute('src')}" alt="">`);
+  if (window.exportHead) html = window.exportHead(html);
+  {
+    const tail = [...document.querySelectorAll('script:not([type]):not([src])')].slice(1)
+      .map(s => '<script>' + s.textContent + '<\/script>\n').join('');
+    const k = html.lastIndexOf('</body>');
+    html = html.slice(0, k) + tail + html.slice(k);
+  }
+  const a = el('a', { href: URL.createObjectURL(new Blob([html], { type: 'text/html' })), download: 'index.html' });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- розкладка в колонки ---------- */
+const root = document.getElementById('list');
+const main = document.querySelector('main');
+let sections = [], ncols = '';
+const addSecBtn = el('button', { className: 'addsec', textContent: '+ розділ', onclick: () => {
+  // новий жанр стає останнім серед жанрів, перед Плейлистами й Джерелами
+  const sec = { t: 'Новий жанр', i: [] };
+  const at = state.findIndex(x => x.plain);
+  state.splice(at < 0 ? state.length : at, 0, sec);
+  const s = editSection(sec);
+  sections.push(s);
+  const grid = root.querySelector('.grid');
+  grid.insertBefore(s, grid.querySelector(':scope > section.plain'));
+  save();
+  const f = s.querySelector('.sh input');
+  f.focus({ preventScroll: true }); f.select();
+  s.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}});
+
+function render() {
+  const y = scrollY;
+  document.getElementById('q').classList.toggle('hide', editing);
+  document.querySelector('.legend').classList.toggle('hide', editing);
+  if (editing) document.getElementById('q').value = '';
+  secEl.clear();
+  sections = editing ? state.map(editSection) : viewMode() === 'tier' ? tierSections() : state.map(viewSection);
+  addSecBtn.remove();
+  renderTools();
+  layout(true);
+  scrollTo(0, y);
+  window.onRendered?.();
+  window.onRenderedHead?.();
+}
+
+// Жанри — рядами по 3 колонки (на вужчих екранах по 2 або 1).
+// Плейлисти й Джерела (plain) — окрема колонка справа, якщо вистачає місця, інакше — в кінці сітки.
+function layout(force) {
+  const w = root.clientWidth;
+  const [cols, side] = editing
+    ? (w >= 1050 ? [3, false] : w >= 640 ? [2, false] : [1, false])
+    : (w >= 1000 ? [3, true] : w >= 700 ? [3, false] : w >= 480 ? [2, false] : [1, false]);
+  const key = cols + ':' + side;
+  if (key === ncols && !force) return;
+  ncols = key;
+  root.style.minHeight = root.offsetHeight + 'px';
+  root.innerHTML = '';
+  const grid = root.appendChild(el('div', { className: 'grid' }));
+  grid.style.setProperty('--cols', cols);
+  const sideCol = side ? root.appendChild(el('div', { className: 'col side' })) : grid;
+  const plain = sections.filter(s => s.classList.contains('plain'));
+  for (const s of sections) if (!s.classList.contains('plain')) {
+    if (s.classList.contains('tiers')) s.querySelector('.cols').style.setProperty('--n', Math.min(cols, 3));
+    else if (!editing) unsplit(s);
+    grid.append(s);
+  }
+  for (const s of plain) sideCol.append(s);
+  if (!editing && cols > 1) for (const s of sections) if (!s.classList.contains('plain') && !s.classList.contains('tiers') && !s.classList.contains('hide')) split(s, cols);
+  if (editing) main.append(addSecBtn);
+  root.style.minHeight = '';
+}
+function unsplit(s) {
+  for (const w of s.querySelectorAll(':scope > .cols')) w.replaceWith(...[...w.children].flatMap(p => [...p.childNodes]));
+  s.classList.remove('split');
+}
+// Ділить розділ на n стовпців так, щоб вони були однакові на вигляд: рахується реальна висота
+// кожного рядка разом з його коментарем, а не кількість рядків. Якщо в розділі є підзаголовки,
+// кожен підрозділ ділиться на стовпці окремо, а підзаголовок стоїть над ним на всю ширину.
+// Розділ уже має стояти в сітці, щоб виміряти висоти при справжній ширині стовпця.
+function split(s, n) {
+  const kids = [...s.children];
+  const head = kids.filter(k => k.tagName === 'H2' || k.classList.contains('snote'));
+  const groups = [{ h: null, units: [] }];
+  for (const k of kids) {
+    if (head.includes(k)) continue;
+    if (k.tagName === 'H3') { groups.push({ h: k, units: [] }); continue; }
+    const g = groups.at(-1);
+    if (k.classList.contains('row') || !g.units.length) g.units.push([k]);
+    else g.units.at(-1).push(k);
+  }
+  s.classList.add('split');
+  for (const g of groups) {
+    if (!g.h && !g.units.length) continue;
+    if (g.h) s.append(g.h);
+    if (g.units.length) splitUnits(s, g.units, n);
+  }
+}
+function splitUnits(s, units, n) {
+  const parts = Array.from({ length: n }, () => el('div', { className: 'part' }));
+  const w = el('div', { className: 'cols' });
+  w.style.setProperty('--n', n);
+  w.append(...parts);
+  s.append(w);
+  for (const u of units) parts[0].append(...u);
+  const hOf = k => {
+    if (!k.offsetParent) return 0;
+    const cs = getComputedStyle(k);
+    return k.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+  };
+  const hs = units.map(u => u.reduce((a, k) => a + hOf(k), 0));
+  // Поділ на n суцільних шматків, де висоти стовпців якомога ближчі одна до одної
+  // (найменша сума квадратів висот). Якщо мінімізувати лише найвищий стовпець, виходить
+  // дивне: один короткий рядок у першому стовпці, а поруч довгі описи.
+  const m = hs.length, pre = [0];
+  for (const h of hs) pre.push(pre.at(-1) + h);
+  const best = [pre.map(x => x * x)], cut = [[]];
+  for (let k = 1; k < n; k++) {
+    best[k] = [0]; cut[k] = [0];
+    for (let i = 1; i <= m; i++) {
+      let bv = Infinity, bj = i;
+      for (let j = 0; j <= i; j++) {
+        const d = pre[i] - pre[j], v = best[k - 1][j] + d * d;
+        if (v <= bv) { bv = v; bj = j; }   // при рівності — пізніший поділ: лівіші стовпці повніші
+      }
+      best[k][i] = bv; cut[k][i] = bj;
+    }
+  }
+  const bounds = [m];
+  for (let k = n - 1, i = m; k > 0; k--) { i = cut[k][i]; bounds.unshift(i); }
+  bounds.unshift(0);
+  for (let k = 0; k < n; k++)
+    for (const u of units.slice(bounds[k], bounds[k + 1])) parts[k].append(...u);
+}
+let rz = 0;
+addEventListener('resize', () => {
+  layout();
+  // ширина стовпців змінилась — коментарі переносяться інакше, тож стовпці треба перерівняти
+  clearTimeout(rz);
+  if (!editing) rz = setTimeout(() => layout(true), 150);
+});
+
+document.getElementById('q').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  for (const sec of sections) {
+    let any = false;
+    for (const r of sec.querySelectorAll('.row')) {
+      const hit = !q || r.dataset.k.includes(q);
+      r.classList.toggle('hide', !hit); any ||= hit;
+    }
+    sec.querySelectorAll('.note, h3').forEach(n => n.classList.toggle('hide', !!q));
+    sec.classList.toggle('hide', !any);
+  }
+  layout(true);
+});
+
+render();
+
+/* ---------- фон: чорно-сіра рідина, що переливається ----------
+   Шейдер: шум з багаторазовим «закручуванням» координат (domain warping) дає течію,
+   а освітлення за нахилом поверхні — відблиски, як на густій рідині.
+   Шум без найдрібнішої октави,
+   а нахил поверхні міряється в координатах візерунка, а не в пікселях — тому відблиски гладкі,
+   ~30 кадрів/с; якщо в системі вимкнено анімації — один нерухомий кадр. */
+(() => {
+  const cv = document.getElementById('bg');
+  const gl = cv.getContext('webgl', { antialias: false, depth: false, alpha: false, powerPreference: 'low-power' });
+  if (!gl) { cv.remove(); return; }
+  const vs = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+  const fs = `precision mediump float;
+uniform vec2 R; uniform float T; uniform vec3 C0, C1; uniform float S, K, Dk;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),u.x),u.y);}
+float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);
+  for(int i=0;i<4;i++){v+=a*n(p);p=m*p;a*=.5;}return v;}
+float F(vec2 p){
+  vec2 q=vec2(fbm(p+.05*T),fbm(p+vec2(5.2,1.3)-.04*T));
+  vec2 r=vec2(fbm(p+3.*q+vec2(1.7,9.2)+.07*T),fbm(p+3.*q+vec2(8.3,2.8)-.06*T));
+  return fbm(p+3.*r);}
+void main(){
+  vec2 p=gl_FragCoord.xy/R.y*1.4;
+  float e=.006, f=F(p), fx=F(p+vec2(e,0))-f, fy=F(p+vec2(0,e))-f;
+  vec3 N=normalize(vec3(-fx,-fy,e*1.6));
+  vec3 L=normalize(vec3(-.5,.6,.65));
+  float d=max(dot(N,L),0.), sp=pow(max(dot(reflect(-L,N),vec3(0,0,1)),0.),18.);
+  float sm=smoothstep(.25,.85,f);
+  vec3 c=mix(C0,C1,sm)*(.65+.35*d)+S*sp;
+  if(K>.5){
+    // різнокольорова (психоделічна) версія: насичена веселка, що швидко біжить по рідині,
+    // з концентричними смугами-«ізолініями», як у світлових шоу 60-х
+    float g=fbm(p*.45-.03*T);
+    float ph=f*3.2+g*2.4+.07*T;
+    vec3 hue=.5+.5*cos(6.2831*(vec3(0.,.33,.67)+ph));
+    hue=smoothstep(.05,.95,hue);                       // чистіші, насиченіші кольори
+    float band=.5+.5*sin(f*38.-T*.9+g*6.);
+    c=Dk>.5 ? hue*mix(.15,.60,sm)*(.6+.4*d)*(.8+.2*band)+S*1.6*sp*mix(vec3(1.),hue.gbr,.6)
+            : mix(vec3(.97),hue,.4+.22*sm)*(.88+.12*d)*(.94+.06*band)+S*sp;
+  }
+  gl_FragColor=vec4(c,1.);}`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { cv.remove(); return; }
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const a = gl.getAttribLocation(pr, 'a');
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  const U = k => gl.getUniformLocation(pr, k);
+  const uR = U('R'), uT = U('T'), uC0 = U('C0'), uC1 = U('C1'), uS = U('S'), uK = U('K'), uDk = U('Dk');
+  const darkQ = matchMedia('(prefers-color-scheme: dark)');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const palette = () => {
+    const on = bgColorful();
+    document.documentElement.classList.toggle('psy', on);
+    gl.uniform1f(uK, on ? 1 : 0);
+    gl.uniform1f(uDk, darkQ.matches ? 1 : 0);
+    // темна тема — майже чорна рідина з сірими переливами; світла — світло-сіра, щоб текст читався
+    if (darkQ.matches) { gl.uniform3f(uC0, .025, .025, .027); gl.uniform3f(uC1, .16, .16, .165); gl.uniform1f(uS, .13); }
+    else { gl.uniform3f(uC0, .97, .97, .97); gl.uniform3f(uC1, .84, .84, .845); gl.uniform1f(uS, .05); }
+  };
+  // повна роздільність (у CSS-пікселях); якщо комп'ютер не встигає — автоматично падає до половини
+  let SCALE = 1;
+  const size = () => {
+    cv.width = Math.max(1, Math.round(innerWidth * SCALE));
+    cv.height = Math.max(1, Math.round(innerHeight * SCALE));
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform2f(uR, cv.width, cv.height);
+  };
+  const t0 = performance.now() - 40000 * Math.random();
+  const draw = now => { gl.uniform1f(uT, (now - t0) / 1000 * .35); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  let last = 0, raf = 0;
+  let slow = 0, n = 0;
+  const loop = now => {
+    raf = requestAnimationFrame(loop);
+    if (now - last < 33) return;
+    // кадри стабільно запізнюються — значить, відеокарта не тягне: малюємо дрібніше
+    if (SCALE > .5 && last) { n++; if (now - last > 60) slow++; if (n >= 60) { if (slow > 30) { SCALE = .5; size(); } n = slow = 0; } }
+    last = now; draw(now);
+  };
+  const start = () => { cancelAnimationFrame(raf); if (still.matches) draw(performance.now()); else raf = requestAnimationFrame(loop); };
+  palette(); size(); start();
+  addEventListener('resize', () => { size(); if (still.matches) draw(performance.now()); });
+  darkQ.addEventListener('change', () => { palette(); if (still.matches) draw(performance.now()); });
+  still.addEventListener('change', start);
+  window.applyBg = () => { palette(); if (still.matches) draw(performance.now()); };
+})();
+</script>
+<script>
+/* ---------- плеєр ----------
+   Клік по назві — трек грає в плеєрі внизу праворуч; стрілка ↗ у рядку, як і раніше, відкриває YouTube
+   (Ctrl/середня кнопка теж). Після треку грає наступний видимий рядок (з урахуванням пошуку й режиму),
+   плейлисти з бічної колонки граються цілком.
+   YouTube не грає вбудовані відео у файлі, відкритому напряму (file://, помилка 153) — для цього
+   сторінку треба відкривати через music-player.cmd (маленький сервер на цьому комп'ютері). */
+(() => {
+  const ICON = {prev: '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>', next: '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>', close: '<svg viewBox="0 0 24 24"><path d="M5.6 4.2 12 10.6l6.4-6.4 1.4 1.4-6.4 6.4 6.4 6.4-1.4 1.4-6.4-6.4-6.4 6.4-1.4-1.4 6.4-6.4-6.4-6.4z"/></svg>'};
+  const LOCAL = location.protocol === 'file:';
+  const bar = document.getElementById('player');
+  const nameEl = bar.querySelector('.pl-n'), msgEl = bar.querySelector('.pl-msg'), ytLink = bar.querySelector('.pl-yt');
+  const toggleBtn = bar.querySelector('[data-a="toggle"]');
+
+  if (LOCAL) {
+    const hint = el('p', { className: 'pl-hint' });
+    hint.textContent = 'Плеєр працює, коли сторінка відкрита з сайту. Зараз рядки відкривають YouTube.';
+    document.querySelector('aside .bar').append(hint);
+    bar.remove(); document.querySelector('.pl-idle')?.remove();
+    return;
+  }
+
+  function srcOf(u, plain) {
+    let x; try { x = new URL(u); } catch { return null; }
+    const host = x.hostname.replace(/^(www|m|music)\./, '');
+    if (host !== 'youtube.com' && host !== 'youtu.be') return null;
+    const v = host === 'youtu.be' ? x.pathname.slice(1, 12) : x.searchParams.get('v');
+    const list = x.searchParams.get('list');
+    if (plain && list) return { list };                       // Плейлисти — цілком
+    if (v && /^[\w-]{11}$/.test(v)) return { v, t: parseInt(x.searchParams.get('t')) || 0 };
+    if (list) return { list };
+    return null;
+  }
+  const rowSrc = a => srcOf(a.dataset.u || a.href, !!a.closest('section.plain'));
+
+  let yt = null, ready = null, cur = null, auto = false, dir = 1, fails = 0, errTimer = 0;
+  const api = () => ready ||= new Promise(res => {
+    window.onYouTubeIframeAPIReady = res;
+    document.head.append(Object.assign(document.createElement('script'), { src: 'https://www.youtube.com/iframe_api' }));
+  });
+
+  function highlight() {
+    for (const a of document.querySelectorAll('a.row.playing')) a.classList.remove('playing');
+    if (cur) for (const a of document.querySelectorAll('a.row')) if ((a.dataset.u || a.href) === cur.u) a.classList.add('playing');
+  }
+  window.onRendered = highlight;
+
+  function say(t) {
+    msgEl.hidden = !t;
+    msgEl.textContent = t || '';
+  }
+  function setToggle(playing) {
+    toggleBtn.innerHTML = playing ? ICON.pause : ICON.play;
+  }
+
+  async function play(a, byUser) {
+    const src = rowSrc(a);
+    if (!src) return false;
+    clearTimeout(errTimer);
+    cur = { u: a.dataset.u || a.href, src };
+    auto = !byUser;
+    nameEl.textContent = a.querySelector('.n')?.textContent || '';
+    nameEl.title = nameEl.textContent;
+    ytLink.href = cur.u;
+    say('');
+    bar.classList.remove('idle'); asideEl.classList.add('pl-on');
+    document.body.classList.add('pl-open');
+    highlight();
+    await api();
+    if (!yt) {
+      yt = new YT.Player('yt', {
+        width: '100%', height: '100%',
+        playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
+        events: { onReady: load, onStateChange: changed, onError: failed },
+      });
+    } else load();
+    return true;
+  }
+  function load() {
+    if (!cur || !yt?.loadVideoById) return;
+    if (cur.src.list) yt.loadPlaylist({ list: cur.src.list, listType: 'playlist' });
+    else yt.loadVideoById({ videoId: cur.src.v, startSeconds: cur.src.t });
+  }
+  function changed(e) {
+    if (e.data === YT.PlayerState.PLAYING) { setToggle(true); say(''); fails = 0; }
+    else if (e.data === YT.PlayerState.PAUSED) setToggle(false);
+    else if (e.data === YT.PlayerState.ENDED) {
+      setToggle(false);
+      // плейлист закінчився або трек дограв — далі по списку
+      if (!cur?.src.list || yt.getPlaylistIndex() >= (yt.getPlaylist()?.length || 1) - 1) step(1, true);
+    }
+  }
+  function failed(e) {
+    const why = { 2: 'неправильне посилання', 5: 'браузер не може відтворити це відео', 100: 'відео видалене або приватне',
+                  101: 'автор заборонив відтворення поза YouTube', 150: 'автор заборонив відтворення поза YouTube',
+                  153: 'YouTube не дає відтворити тут — відкрийте сторінку через music-player.cmd' }[e.data] || 'не вдалося відтворити';
+    setToggle(false);
+    say(`Не грає тут: ${why}. Стрілка ↗ відкриє на YouTube.` + (auto && fails < 8 ? ' Переходжу до наступного…' : ''));
+    if (auto && fails < 8) { fails++; errTimer = setTimeout(() => step(dir, true), 1800); }
+  }
+
+  const queue = () => [...document.querySelectorAll('#list section:not(.plain) a.row')]
+    .filter(a => !a.classList.contains('hide') && a.offsetParent && rowSrc(a));
+  function step(d, isAuto) {
+    dir = d;
+    const q = queue();
+    if (!q.length) return;
+    let i = q.findIndex(a => (a.dataset.u || a.href) === cur?.u);
+    i = i < 0 ? (d > 0 ? 0 : q.length - 1) : i + d;
+    if (i < 0 || i >= q.length) { if (isAuto) return; i = (i + q.length) % q.length; }
+    play(q[i], false);
+    q[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const act = b.dataset.a;
+    if (act === 'prev') step(-1);
+    else if (act === 'next') step(1);
+    else if (act === 'toggle' && yt?.getPlayerState) {
+      if (yt.getPlayerState() === YT.PlayerState.PLAYING) yt.pauseVideo(); else yt.playVideo();
+    } else if (act === 'close') {
+      clearTimeout(errTimer);
+      yt?.stopVideo?.(); cur = null; bar.classList.add('idle'); asideEl.classList.remove('pl-on');
+      document.body.classList.remove('pl-open'); highlight();
+    }
+  });
+
+  // клік по рядку грає трек; стрілка ↗, Ctrl/Shift/середня кнопка — відкривають YouTube як раніше
+  document.getElementById('list').addEventListener('click', e => {
+    const a = e.target.closest('a.row');
+    if (!a || editing || e.target.closest('.x') || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
+    if (!rowSrc(a)) return;
+    e.preventDefault();
+    fails = 0; dir = 1;
+    play(a, true);
+  });
+})();
+</script>
+<script>
+/* ---------- заголовок і текст під ним ----------
+   У режимі редагування їх можна змінити, просто клікнувши. Зміни зберігаються в цьому браузері,
+   потрапляють у файл при «зберегти файл» і скидаються кнопкою «скинути». */
+(() => {
+  const HEAD_KEY = KEY + ':head';
+  const h1 = document.querySelector('aside h1'), intro = document.querySelector('aside .intro');
+  const ORIG_HEAD = { t: h1.textContent, i: intro.textContent };
+  const load = () => { try { return JSON.parse(localStorage.getItem(HEAD_KEY)) || null; } catch { return null; } };
+  const CE = (() => { const d = document.createElement('div'); d.contentEditable = 'plaintext-only'; return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true'; })();
+  function apply() {
+    const s = load() || ORIG_HEAD;
+    if (document.activeElement !== h1) h1.textContent = s.t;
+    if (document.activeElement !== intro) intro.textContent = s.i;
+  }
+  function saveHead() {
+    const s = { t: h1.innerText.replace(/\s+/g, ' ').trim(), i: intro.innerText.replace(/\n{3,}/g, '\n\n').trim() };
+    try { localStorage.setItem(HEAD_KEY, JSON.stringify(s)); } catch {}
+  }
+  for (const e of [h1, intro]) {
+    e.addEventListener('input', saveHead);
+    e.addEventListener('blur', () => { if (!e.textContent.trim()) e.textContent = ''; });
+  }
+  h1.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); h1.blur(); } });
+  window.onRenderedHead = () => {
+    for (const e of [h1, intro]) {
+      if (editing) { e.contentEditable = CE; e.spellcheck = false; e.title = 'клікніть, щоб змінити'; }
+      else { e.removeAttribute('contenteditable'); e.removeAttribute('title'); }
+    }
+    apply();
+  };
+  window.exportHead = html => {
+    const s = load() || ORIG_HEAD;
+    return html.replace(/<h1>[\s\S]*?<\/h1>/, () => `<h1>${esc(s.t)}</h1>`)
+               .replace(/<p class="intro">[\s\S]*?<\/p>/, () => `<p class="intro">${esc(s.i)}</p>`);
+  };
+  apply();
+})();
+</script>
+</body>
+</html>
